@@ -117,9 +117,7 @@ function pickQuestion(room, topic, bank, now) {
     const unused = bank.filter(q => q.topic === topic && !room.used.includes(q.id));
     const hinted = room.round === 5 ? unused.filter(q => q.hint) : [];
     const candidates = hinted.length ? hinted : unused;
-    const sourced = candidates.filter(q => q.source);
-    const pool = sourced.length ? sourced : candidates;
-    room.question = pool[randomInt(pool.length)];
+    room.question = candidates[randomInt(candidates.length)];
   }
   room.used.push(room.question.id);
   room.phase = "guess";

@@ -33,6 +33,7 @@
   const scoreByTier = [3, 2, 1];
   const corner = ["narrow", "medium", "wide"];
   const illustratedTopics = new Set(["israel", "food", "nature", "space", "sports", "culture", "inventions", "room"]);
+  const topicIllustrations = { music: "culture", series: "culture", gaming: "inventions" };
   const errors = {
     no_room: "החדר לא נמצא. כדאי לבדוק את הקוד.", no_seat: "המקום בחדר פג.",
     room_full: "החדר מלא. אפשר לצפות במשחק במסך המשותף.", already_started: "המשחק כבר התחיל.",
@@ -302,7 +303,7 @@
     return withHeader(`${roundHeader(state)}${liveStandings(state)}${choosing ? `<div class="topic-heading">${photo(chooser?.face || "fox", 62)}<h1>התור שלך לבחור נושא</h1></div>
       <div class="category-cards">${state.choices.map((choice, i) => `<button type="button" class="card topic"
         style="--i:${i}" data-topic="${esc(choice.key)}" aria-pressed="${draft.topic === choice.key}">${token("pick-token")}
-        <span class="topic-art"><img src="/between-topic-${illustratedTopics.has(choice.key) ? choice.key : "room"}.webp" alt=""></span>
+        <span class="topic-art"><img src="/between-topic-${topicIllustrations[choice.key] || (illustratedTopics.has(choice.key) ? choice.key : "room")}.webp" alt=""></span>
         <span class="topic-label">${esc(choice.name)}</span></button>`).join("")}</div>`
       : `<h1>בחירת נושא · ${esc(chooser?.name || "המארח")}</h1><div class="waiting-card">
         <img class="waiting-paper" src="/between-card-stack.png" alt="">

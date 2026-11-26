@@ -1,8 +1,9 @@
 "use strict";
 
 const topics = {
-  israel: "ישראל", food: "אוכל", nature: "טבע", space: "חלל ומדע",
-  sports: "ספורט", culture: "מוזיקה וקולנוע", inventions: "המצאות"
+  israel: "רק בישראל", food: "אוכל ונשנושים", nature: "חיות והפתעות", space: "חלל ומדע",
+  sports: "על המגרש", culture: "בקולנוע", inventions: "גאדג׳טים ורשת",
+  music: "פופ ורוק", series: "סדרות ובינג׳", gaming: "גיימינג ומשחקים"
 };
 
 // Each question has its own three half-widths, in the units stated in the prompt.
@@ -180,4 +181,20 @@ const questions = Object.entries(rows).flatMap(([topic, items]) => items.flatMap
 questions.push(...featured.map(([id, topic, prompt, answer, unit, widths, note, hint, source]) =>
   ({ id, topic, prompt, answer, unit, widths, note, hint, source })));
 
-module.exports = { questions, topics };
+// Keep existing IDs for rooms already in progress, but retire arithmetic drills,
+// obscure date subtraction and facts that now have a clearer question.
+const retired = new Set([
+  ...Array.from({ length: 12 }, (_, i) => `israel-${i + 4}`), "israel-17",
+  "nature-14", "nature-17", "nature-18",
+  ...[4, 7, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20].map(i => `space-${i}`),
+  "sports-6", "sports-7", "sports-16",
+  ...[5, 6, 7, 8, 10, 13, 17, 18, 19].map(i => `culture-${i}`),
+  ...[2, 3, 4, 5, 6, 11, 12, 20].map(i => `inventions-${i}`),
+  "qumran-caves"
+]);
+const musicOriginals = new Set(["culture-1", "culture-2", "culture-4", "culture-12"]);
+const active = questions.filter(question => !retired.has(question.id)).map(question =>
+  musicOriginals.has(question.id) ? { ...question, topic: "music" } : question);
+active.push(...require("./between-extra-questions").questions);
+
+module.exports = { questions: active, topics };

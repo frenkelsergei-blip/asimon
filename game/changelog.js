@@ -36,6 +36,15 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.18.0", date:"2026-11-26", lines:[
+    { kind:"new",
+      en:"Over 500 numeric questions across ten topics, including pop and rock, binge TV and gaming, and over 350 people with three rotating clues each in Who Am I?.",
+      he:"יותר מ־500 שאלות בעשרה נושאים, כולל פופ ורוק, סדרות וגיימינג, ויותר מ־350 אנשים ב׳מי אני?׳ עם שלושה רמזים מתחלפים לכל אדם." },
+    { kind:"fix",
+      en:"The question draw now uses the full available bank instead of favoring a small subset of questions.",
+      he:"הגרלת השאלות משתמשת בכל המאגר הזמין, במקום להעדיף קבוצה קטנה שחזרה שוב ושוב." },
+  ]},
+
   { v:"0.17.6", date:"2026-11-17", lines:[
     { kind:"fix",
       en:"The illustrations on the Between and Who Am I? covers are now the same scale.",

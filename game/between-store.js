@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { questions } = require("./between-questions");
+const activeQuestionIds = new Set(questions.map(question => question.id));
 
 const calendar = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit"
@@ -121,7 +122,9 @@ function postgresStore(connectionString) {
     async bank() {
       if (!cachedBank) {
         const { rows } = await query("SELECT content FROM between_questions ORDER BY id");
-        cachedBank = rows.map(row => row.content);
+        // Old records may remain in the database for historical rooms; retired
+        // questions must not re-enter the deal when a bank is refreshed.
+        cachedBank = rows.map(row => row.content).filter(question => activeQuestionIds.has(question.id));
       }
       return cachedBank;
     },

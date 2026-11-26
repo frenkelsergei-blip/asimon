@@ -6,10 +6,48 @@ const os = require("node:os");
 const path = require("node:path");
 const { createApi, memoryRooms } = require("./between-api");
 const { fileStore, startDay } = require("./between-store");
-const { questions } = require("./between-questions");
+const { questions, topics } = require("./between-questions");
 const engine = require("./between");
 const whoGame = require("./who");
 const whoCards = require("./who-cards");
+
+function checkExpandedContent() {
+  assert.ok(questions.length >= 500, "publishable numeric bank must contain at least 500 questions");
+  assert.ok(Object.keys(whoCards).length >= 250, "Who Am I? needs a large, varied people deck");
+  assert.equal(new Set(questions.map(question => question.id)).size, questions.length);
+  const normalize = text => text.replace(/[\s׳״'’־?.,–]/g, "");
+  assert.equal(new Set(questions.map(question => normalize(question.prompt))).size, questions.length,
+    "the same question must not get dealt under different IDs");
+  for (const topic of Object.keys(topics)) {
+    assert.ok(questions.filter(question => question.topic === topic).length >= 30, `thin topic: ${topic}`);
+  }
+  for (const question of questions) {
+    assert.ok(Object.hasOwn(topics, question.topic), question.id);
+    assert.ok(Number.isSafeInteger(question.answer) && question.answer >= 0 && question.answer <= 1_000_000_000, question.id);
+    assert.equal(question.widths.length, 3, question.id);
+    question.widths.forEach((width, i) => {
+      assert.ok(Number.isSafeInteger(width) && width >= 0, question.id);
+      if (i) assert.ok(width > question.widths[i - 1], question.id);
+    });
+    assert.ok(question.prompt.trim() && question.unit.trim(), question.id);
+    if (question.source) assert.equal(new URL(question.source).protocol, "https:");
+  }
+
+  // A source URL is editorial metadata, not a reason to keep dealing a tiny
+  // sourced subset while hundreds of other questions never appear.
+  const base = { topic: "sports", prompt: "בדיקת מאגר", answer: 18, unit: "גומות", widths: [2, 5, 12], hint: "רמז" };
+  const bank = [{ ...base, id: "sourced", source: "https://example.org/" }, { ...base, id: "ordinary" }];
+  const dealt = new Set();
+  for (let i = 0; i < 128; i++) {
+    const room = engine.makeRoom("BANK", 0);
+    engine.addPlayer(room, { name: "מארח" }, null, 0);
+    engine.addPlayer(room, { name: "אורח" }, null, 0);
+    engine.action(room, room.players[0], { type: "start" }, bank, 0);
+    engine.action(room, room.players.find(player => player.id === room.chooser), { type: "topic", topic: "sports" }, bank, 0);
+    dealt.add(room.question.id);
+  }
+  assert.deepEqual([...dealt].sort(), ["ordinary", "sourced"]);
+}
 
 function compareGolfGuesses() {
   const bank = [questions.find(question => question.unit === "גומות")];
@@ -123,6 +161,7 @@ function checkHintRotation() {
 }
 
 async function main() {
+  checkExpandedContent();
   compareGolfGuesses();
   checkWhoSmallRooms();
   checkWhoLateConfirmation();

@@ -5,6 +5,16 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.18.0 — 2026-11-26
+
+### Added
+
+- Over 500 numeric questions across ten topics, including pop and rock, binge TV and gaming, and over 350 people with three rotating clues each in Who Am I?.
+
+### Fixed
+
+- The question draw now uses the full available bank instead of favoring a small subset of questions.
+
 ## 0.17.6 — 2026-11-17
 
 ### Fixed
