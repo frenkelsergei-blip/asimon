@@ -148,14 +148,18 @@
         ${gameCovers.map(({ mode }) => `<button type="button" data-game-page="${mode}" aria-label="${gameNames[mode]}"
           aria-current="${mode === selectedGame}"></button>`).join("")}
       </div>
-      <div class="games-actions">
-        <div class="duel-entry-actions" ${duelModes.includes(selectedGame) ? "" : "hidden"}>
-          ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
+      <div class="games-panel" data-duel="${duelModes.includes(selectedGame)}">
+        <div class="games-actions">
+          <div class="duel-entry-actions" ${duelModes.includes(selectedGame) ? "" : "hidden"}>
+            ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
+          </div>
+          ${button("create", "פתיחת חדר")}
         </div>
-        <div class="game-room-actions">
-          ${button("create", "פתיחת חדר")}${button("join", "הצטרפות בקוד", "light")}
+        <div class="games-utilities">
+          ${button("join", "הצטרפות בקוד", "plain")}
+          <div class="account">${account}</div>
         </div>
-      </div><div class="account">${account}</div>`,
+      </div>`,
       { header: "plain-head", layout: "games-screen" });
   }
 
@@ -885,7 +889,10 @@
     app.querySelectorAll("[data-game-page]").forEach(page => {
       page.setAttribute("aria-current", page.dataset.gamePage === mode);
     });
-    app.querySelector(".games-actions .duel-entry-actions").hidden = !duelModes.includes(mode);
+    const panel = app.querySelector(".games-panel");
+    const duel = duelModes.includes(mode);
+    panel.dataset.duel = duel;
+    panel.querySelector(".duel-entry-actions").hidden = !duel;
   }
 
   function horizontalCenter(element) {

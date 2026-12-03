@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.19.2", date:"2026-12-03", lines:[
+    { kind:"change",
+      en:"The main screen puts the game covers and your play options together, with one clear action for the game you choose.",
+      he:"מסך הבית מקרב את הכפתורים לכרטיסי המשחקים ומבליט את הפעולה הראשית בכל משחק." },
+  ]},
+
   { v:"0.19.1", date:"2026-12-03", lines:[
     { kind:"fix",
       en:"Swipe sideways between game covers and reach every home-screen action on your phone without scrolling down.",

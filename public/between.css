@@ -602,21 +602,26 @@ html:has(.games-screen), body:has(.games-screen) {
 .games-screen {
   height: 100dvh;
   min-height: 0;
-  padding-block: clamp(0px, calc((100dvh - 665px) / 2), 120px);
+  padding-top: max(env(safe-area-inset-top), clamp(14px, calc(11dvh - 42px), 57px));
 }
-.games-screen .mast { min-height: 0; padding: max(6px, env(safe-area-inset-top)) 0 0; }
-.games-screen .mast .brand { width: clamp(86px, 20dvh, 149px); }
+.games-screen .mast { min-height: 0; padding: 0; }
+.games-screen .mast .brand { width: clamp(88px, 14dvh, 117px); }
 .games-screen .pane {
+  flex: 0 1 auto;
   min-height: 0;
-  padding: 5px 0 max(9px, env(safe-area-inset-bottom));
-  gap: clamp(3px, 1dvh, 10px);
+  padding: 7px 0 max(12px, env(safe-area-inset-bottom));
+  gap: 4px;
 }
-.games-heading { align-self: center; width: 92%; }
-.games-heading img { display: block; width: 100%; height: clamp(35px, 10dvh, 84px); object-fit: contain; }
+.games-heading { align-self: center; width: 82%; }
+.games-heading img { display: block; width: 100%; height: clamp(35px, 8.8dvh, 66px); object-fit: contain; }
 
-.games-carousel { min-height: 0; flex: 1; container-type: size; }
+.games-carousel {
+  min-height: 0;
+  height: min(92vw, 365px);
+  container-type: size;
+}
 .games-list {
-  --cover-width: max(48px, min(62vw, calc((100dvh - 283px) / 1.08), 238px));
+  --cover-width: max(48px, min(74vw, calc((100dvh - 265px) / 1.08), 294px));
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: var(--cover-width);
@@ -631,7 +636,7 @@ html:has(.games-screen), body:has(.games-screen) {
   scrollbar-width: none;
 }
 @supports (width: 1cqh) {
-  .games-list { --cover-width: max(48px, min(62cqw, calc((100cqh - 22px) / 1.08), 238px)); }
+  .games-list { --cover-width: max(48px, min(74cqw, calc((100cqh - 22px) / 1.08), 294px)); }
 }
 .games-list::-webkit-scrollbar { display: none; }
 .games-list .game-cover { scroll-snap-align: center; container-type: inline-size; }
@@ -663,60 +668,92 @@ html:has(.games-screen), body:has(.games-screen) {
 .game-cover[data-game="between"] { background-color: #ffc712; }
 .game-cover[aria-pressed="true"]::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  border: clamp(4px, 1.6vw, 8px) solid #ff745d;
-  box-shadow: inset 0 0 0 1px var(--ink), inset 0 1px 0 1px #ffd1a6;
+  border: 4px solid #ffb85e;
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 .game-cover:focus-visible { outline: 2px solid var(--ink); outline-offset: -11px; }
 .game-cover img { position: absolute; display: block; height: auto; pointer-events: none; }
 .game-cover-title { top: 9.5%; inset-inline: 4%; width: 92%; }
 .game-cover .game-cover-art { inset: 39% 1% auto; width: 98%; height: 55%; object-fit: contain; object-position: center top; }
 .game-cover .game-cover-check {
-  display: none; z-index: 3; top: -7%; inset-inline-start: 3%; width: 27%;
+  display: none; z-index: 3; top: -5%; inset-inline-start: 4%; width: 21%;
 }
 .game-cover[aria-pressed="true"] .game-cover-check { display: block; }
-.games-actions { display: grid; align-self: center; width: 90%; gap: 8px; padding-bottom: 3px; }
-.games-actions .game-room-actions,
-.games-actions .duel-entry-actions:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.games-actions .duel-entry-actions[hidden] { display: block; height: 44px; }
-.games-actions .duel-entry-actions[hidden] > * { display: none; }
-.games-actions .button {
-  min-height: 44px;
-  padding: 5px;
-  border-radius: 15px;
+.games-panel {
+  width: min(90%, 348px);
+  align-self: center;
+  padding: 8px 9px 2px;
+  background: var(--paper) var(--paper-texture) 0 0 / var(--paper-tile);
+  border: 2px solid var(--ink);
+  border-radius: 21px;
   box-shadow: 0 4px 0 var(--ink);
-  font: 900 clamp(.88rem, 4.5vw, 1.25rem)/1.1 var(--heading);
 }
-.games-actions #create { background-color: #063bea; }
-.games-screen .account .button {
-  min-height: 40px; padding: 7px 13px; border-radius: 24px; border: 2px solid var(--ink);
-  box-shadow: 0 3px 0 var(--ink); font: 800 clamp(.92rem, 4.1vw, 1.12rem)/1 var(--heading);
+.games-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.games-actions .duel-entry-actions:not([hidden]) { display: contents; }
+.games-actions .button {
+  min-height: 42px;
+  padding: 6px 5px;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  font: 800 clamp(.87rem, 4.3vw, 1.08rem)/1.15 var(--heading);
+  transition: transform .17s ease, box-shadow .17s ease;
 }
+.games-actions #duel-quick, .games-panel[data-duel="false"] #create {
+  grid-column: 1 / -1;
+  min-height: clamp(46px, 6.2dvh, 53px);
+  font-size: clamp(1rem, 4.9vw, 1.25rem);
+}
+.games-panel[data-duel="true"] #create { background-color: var(--paper); color: var(--ink); }
+.games-utilities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  margin-top: 8px;
+  border-top: 1px solid #17161c35;
+}
+.games-utilities .account { min-width: 0; border-inline-start: 1px solid #17161c35; }
+.games-utilities .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 42px;
+  padding: 4px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font: 800 .91rem/1.1 var(--body);
+}
+.games-utilities .button:hover:not(:disabled) { transform: none; box-shadow: none; text-decoration: underline; }
+.games-utilities .google img { width: 15px; height: 15px; }
 .games-screen .notice { align-self: center; max-width: 90%; padding-block: 5px; }
 
 @media (max-height: 470px) {
-  .games-screen .mast .brand { width: 99px; }
+  .games-screen .mast .brand { width: 96px; }
   .games-pages button { height: 24px; }
-  .games-screen .pane { gap: 3px; }
 }
 @media (max-height: 470px) and (orientation: landscape) {
+  .games-screen { padding-top: max(env(safe-area-inset-top), 7px); }
   .games-screen .pane {
+    flex: 1;
     display: grid;
     grid-template:
       "heading heading" auto
-      "carousel actions" minmax(0, 1fr)
-      "carousel account" auto
-      "pages ." auto
+      "carousel panel" minmax(0, 1fr)
+      "pages panel" auto
       "notice notice" auto / minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
   }
   .games-heading { grid-area: heading; justify-self: center; }
-  .games-carousel { grid-area: carousel; align-self: stretch; }
+  .games-carousel { grid-area: carousel; height: auto; align-self: stretch; }
   .games-pages { grid-area: pages; justify-self: center; }
-  .games-actions { grid-area: actions; justify-self: center; }
-  .games-screen .account { grid-area: account; }
+  .games-panel { grid-area: panel; justify-self: center; }
   .games-screen .notice { grid-area: notice; justify-self: center; }
 }
-
 @media (max-height: 300px) {
   html:has(.games-screen), body:has(.games-screen) { overflow: visible; }
   .games-screen { min-height: 315px; }
