@@ -398,3 +398,21 @@ Both languages, always. See [content.md](content.md).
 | links | 95 | 95 |
 | cards | 7 | 7 |
 | interface strings | 184 | 184 |
+
+
+## Trivia duels
+
+**Three in a Row** has nine category squares. Pick an empty square within
+15 seconds and answer its question within 20 seconds. A correct answer claims
+the square. A miss or timeout passes the turn. Three marks in a horizontal,
+vertical or diagonal line win. A full board or 18 turns without a line ends
+in a draw. In solo play, the computer tries to complete or block lines and
+answers correctly four times out of five on average.
+
+**How Sure Are You?** runs for seven questions. Lock any number of answers
+within 22 seconds. Each correct selection adds a point and each incorrect
+selection deducts one. Unsubmitted selections are discarded at timeout.
+The reveal shows both selections when both players lock or time expires.
+It lasts up to six seconds. The higher total wins, with a draw on equal
+scores. In solo play, the total is the result and players can advance the
+reveal early.

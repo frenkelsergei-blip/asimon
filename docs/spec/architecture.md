@@ -222,3 +222,20 @@ side, so off that one case the wrappers generate no boxes at all.
 Rooms live in memory, so **run exactly one instance**. `fly.toml` and
 `render.yaml` both already do. `PORT` comes from the environment. `/healthz`
 reports version, build, uptime and how many rooms are open.
+
+
+## Trivia duel rooms
+
+Three in a Row and How Sure Are You? use the same two-phone room endpoints and
+seat tokens as Between. The phone polls for state. The server owns the board,
+clocks, scoring and option order. Only authenticated seats receive duel room
+state. Correct answers and the other player's choices are exposed at reveal.
+
+Quick search holds an invite-free room with one seat. Arrivals take the oldest
+fresh waiting room for that game and start a three-second countdown. The
+match-and-start operation runs synchronously. A waiting room is eligible for
+16 seconds after its latest heartbeat. Explicit cancellation releases its
+seat immediately. Quick and solo room creation accept a random request ID so
+a client can retry after a dropped response without acquiring another seat.
+An active player can win after the rival leaves or misses 45 seconds of
+heartbeats. Duel scores are scoped to the room.

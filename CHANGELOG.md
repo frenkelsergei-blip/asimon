@@ -5,6 +5,12 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.19.0 — 2026-12-03
+
+### Added
+
+- Play Three in a Row or How Sure Are You? on your own, with a friend, or against an opponent you meet online.
+
 ## 0.18.0 — 2026-11-26
 
 ### Added

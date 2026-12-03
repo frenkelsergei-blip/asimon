@@ -3,6 +3,15 @@
 For the separate numeric trivia mode on the same server, see [Between](between.md).
 The table below covers the classic word game.
 
+## Trivia duels
+
+| feature | where | held by |
+|---|---|---|
+| Three in a Row, a category board with a computer opponent in solo play | `game/duel.js`, `public/between.js` | `duel.test.js` |
+| How Sure Are You?, seven questions with multiple correct choices | `game/duel.js`, `game/duel-questions.js` | `duel.test.js` |
+| Two-player invite rooms and automatic online matching by game | `game/between-api.js` | `duel.test.js` |
+| Player-only question state, timed answers and disconnect handling | `game/duel.js`, `game/between-api.js` | `duel.test.js` |
+
 Everything the game currently does, where it is written, and what holds it up.
 If a feature is not on this list it does not exist yet — and if you add one, it
 belongs here in the same commit.

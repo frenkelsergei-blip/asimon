@@ -3,6 +3,7 @@
 const { randomUUID, randomBytes, randomInt } = require("node:crypto");
 const { topics } = require("./between-questions");
 const who = require("./who");
+const duel = require("./duel");
 
 const faces = ["fox", "astro", "grandpa", "grandma", "boy", "girl", "hippy", "beard", "curly", "beanie", "robot", "cat", "owl", "frog", "panda"];
 const nicknames = ["שועל", "ינשוף", "ניצוץ", "כוכב", "צפרדע", "אסטרו", "גל", "ברק", "פנדה", "שביט"];
@@ -10,7 +11,7 @@ const points = [3, 2, 1];
 const roundCount = 10;
 const idleMs = 90 * 60 * 1000;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const modes = ["between", "who"];
+const modes = ["between", "who", ...duel.modes];
 
 class GameError extends Error {
   constructor(code, status = 409) {
@@ -38,9 +39,9 @@ function shuffle(list) {
   return result;
 }
 
-function makeRoom(code, now, mode = "between") {
+function makeRoom(code, now, mode = "between", format = "invite") {
   return {
-    code, mode, gameId: randomUUID(), changedAt: now, phase: "lobby", host: null,
+    code, mode, format, gameId: randomUUID(), changedAt: now, phase: "lobby", host: null,
     players: [], order: [], chooser: null, round: 0, used: [], history: [],
     choices: [], question: null, deadline: null, finalized: false
   };
@@ -54,11 +55,14 @@ function resetLobby(room, now) {
 
 function addPlayer(room, form, profile, now) {
   if (room.phase !== "lobby") throw new GameError("already_started");
-  if (room.players.length >= 8) throw new GameError("room_full");
+  if (room.players.length >= (duel.modes.includes(room.mode) ? 2 : 8)) throw new GameError("room_full");
   if (profile && room.players.some(player => player.user === profile.id)) throw new GameError("already_joined");
   const nameTaken = name => room.players.some(player => player.name.toLowerCase() === name.toLowerCase());
   let name = nickname(form.name) || (profile && profile.name);
-  if (name && nameTaken(name)) throw new GameError("name_taken");
+  if (name && nameTaken(name)) {
+    if (room.format !== "quick") throw new GameError("name_taken");
+    name = `${Array.from(name).slice(0, 16).join("")} 2`;
+  }
   if (!name) name = shuffle(nicknames).find(guest => !nameTaken(guest));
   const free = faces.filter(face => !room.players.some(player => player.face === face));
   const requested = form.face || (profile && profile.face);
@@ -169,6 +173,7 @@ function nextRound(room, bank, now) {
 }
 
 function advance(room, bank, now) {
+  if (duel.modes.includes(room.mode)) return duel.advance(room, shuffle, now);
   if (!room.deadline || now < room.deadline) return false;
   if (room.phase === "topic") pickQuestion(room, room.choices[0], bank, now);
   else if (room.phase === "guess") finishGuess(room, now);
@@ -185,6 +190,11 @@ function winners(room) {
 }
 
 function action(room, player, body, bank, now) {
+  if (duel.modes.includes(room.mode)) {
+    const error = duel.action(room, player, body, shuffle, now);
+    if (error) throw new GameError(error, error === "host_only" ? 403 : error === "duel_invalid" ? 400 : 409);
+    return;
+  }
   const host = room.host === player.id;
   if (["start", "again", "mode", "who-next", "who-lobby"].includes(body.type) && !host) {
     throw new GameError("host_only", 403);
@@ -204,7 +214,7 @@ function action(room, player, body, bank, now) {
       else if (["who-ready", "who-active", "who-verify"].includes(room.phase) && who.current(room).id === player.id) who.nextTurn(room);
     }
   } else if (body.type === "mode" && room.phase === "lobby") {
-    if (!modes.includes(body.mode)) throw new GameError("mode_invalid", 400);
+    if (!["between", "who"].includes(body.mode)) throw new GameError("mode_invalid", 400);
     room.mode = body.mode;
   } else if (body.type === "start" && room.phase === "lobby") {
     if (room.players.length < 2) throw new GameError("need_2");
@@ -267,6 +277,7 @@ function view(room, player, now) {
       id: candidate.id, name: candidate.name, face: candidate.face, score: candidate.score, locked: !!candidate.entry
     }))
   };
+  if (duel.modes.includes(room.mode)) return duel.view(room, state, player);
   if (room.mode === "who") return { ...state, ...who.view(room, player) };
   if (room.phase === "topic") state.choices = room.choices.map(key => ({ key, name: topics[key] || "החדר שלנו" }));
   if (room.question) {
@@ -288,6 +299,6 @@ function view(room, player, now) {
 }
 
 module.exports = {
-  GameError, faces, modes, idleMs, nickname, makeCode, makeRoom, addPlayer, sessionPlayer,
+  GameError, faces, modes, idleMs, nickname, makeCode, makeRoom, addPlayer, sessionPlayer, shuffle,
   refreshPlayer, advance, action, view, winners, bounds, roundCount
 };

@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.19.0", date:"2026-12-03", lines:[
+    { kind:"new",
+      en:"Play Three in a Row or How Sure Are You? on your own, with a friend, or against an opponent you meet online.",
+      he:"משחקים ׳שלוש בשורה׳ ו׳כמה אתם בטוחים?׳ לבד, עם חבר או מול יריב שמוצאים אונליין." },
+  ]},
+
   { v:"0.18.0", date:"2026-11-26", lines:[
     { kind:"new",
       en:"Over 500 numeric questions across ten topics, including pop and rock, binge TV and gaming, and over 350 people with three rotating clues each in Who Am I?.",

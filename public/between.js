@@ -4,11 +4,19 @@
   const app = document.getElementById("between");
   const path = location.pathname.replace(/\/$/, "");
   const tv = path.endsWith("/tv");
-  const landing = path === "/who" ? "who" : path === "/games" ? "games" : "between";
-  const gameNames = { between: "בין לבין", who: "מי אני?" };
+  const duelModes = ["grid", "confidence"];
+  const directGame = path.slice(1);
+  const landing = ["games", "who", ...duelModes].includes(directGame) ? directGame : "between";
+  const gameNames = { between: "בין לבין", who: "מי אני?", grid: "שלוש בשורה", confidence: "כמה אתם בטוחים?" };
+  const duelDescriptions = {
+    grid: "בוחרים משבצת ועונים על שאלה. שלושה סימנים ברצף מנצחים.",
+    confidence: "מסמנים את התשובות שנראות נכונות. כל פגיעה שווה נקודה, כל טעות מורידה נקודה."
+  };
   const gameCovers = [
     { mode: "between", title: "/asimon-between-cover-title.webp", art: "/asimon-between-cover-art.webp" },
-    { mode: "who", title: "/asimon-who-cover-title.webp", art: "/asimon-who-cover-art.webp" }
+    { mode: "who", title: "/asimon-who-cover-title.webp", art: "/asimon-who-cover-art.webp" },
+    { mode: "grid" },
+    { mode: "confidence" }
   ];
   const query = new URLSearchParams(location.search);
   const codeOf = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
@@ -18,6 +26,8 @@
   let model = null;
   let seat = tv ? null : readSeat();
   let selectedGame = "";
+  let duelRequest = null;
+  const picks = new Set();
   let draft = { name: "", face: "", guess: "", tier: null, topic: "" };
   let guest = false;
   let busy = false;
@@ -42,6 +52,8 @@
     chooser_only: "בחירת הנושא עוברת לפי התור.", wrong_phase: "הסיבוב כבר התקדם.",
     guess_invalid: "מזינים מספר שלם ובוחרים טווח.", profile_invalid: "צריך לבחור כינוי ודמות.",
     mode_invalid: "המשחק הזה אינו זמין.",
+    duel_invalid: "הבחירה אינה תקפה. אפשר לבחור שוב.", locked: "התשובה כבר ננעלה.",
+    busy: "כל החדרים תפוסים כרגע. אפשר לנסות שוב בעוד רגע.",
     slow_down: "אפשר לנסות לפתוח חדר נוסף בעוד כמה דקות.", sign_in: "כדי לפתוח פרופיל, מתחברים עם Google.",
     network: "החיבור נקטע לרגע. מנסים להתחבר שוב."
   };
@@ -105,6 +117,7 @@
 
   function home() {
     if (landing === "games") return gamesHome();
+    if (duelModes.includes(landing)) return duelHome(landing);
     if (landing === "who") return withHeader(`${homeIntro("מי אני?", "/who-title.webp", "/who-home-hero.webp", "דקה לנחש מי אתם.")}
     <nav class="links"><button type="button" id="rules" class="text">איך משחקים?</button><a href="/games">כל המשחקים</a></nav>`,
     { header: "plain-head", layout: "home-screen" });
@@ -125,11 +138,14 @@
       <div class="games-list" role="group" aria-label="בחירת משחק">
         ${gameCovers.map(({ mode, title, art }) => `<button type="button" class="game-cover" data-game="${mode}"
           aria-label="${gameNames[mode]}" aria-pressed="${mode === selectedGame}">
-          <img class="game-cover-title" src="${title}" alt="">
-          <img class="game-cover-art" src="${art}" alt="">
+          ${title ? `<img class="game-cover-title" src="${title}" alt=""><img class="game-cover-art" src="${art}" alt="">`
+            : `<span class="duel-cover-title">${gameNames[mode]}</span>${duelCoverArt(mode)}`}
           <img class="game-cover-check" src="/asimon-cover-check.webp" alt="">
         </button>`).join("")}
       </div><div class="games-actions">
+        <div class="duel-entry-actions" ${duelModes.includes(selectedGame) ? "" : "hidden"}>
+          ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
+        </div>
         <button type="button" class="button" id="create" ${selectedGame ? "" : "disabled"}>פתיחת חדר</button>
         ${button("join", "הצטרפות בקוד", "light")}
       </div><div class="account">${account}</div>`,
@@ -165,7 +181,7 @@
     </form>${account || landing !== "between" ? "" : `<div class="account">${googleButton()}</div>`}`, { back: true });
   }
 
-  function joinURL(code, mode) { return `${session.shareOrigin}/${mode === "who" ? "who" : "between"}?room=${code}`; }
+  function joinURL(code, mode) { return `${session.shareOrigin}/${mode}?room=${code}`; }
   function tvURL(code) { return `${session.shareOrigin}/between/tv?room=${code}`; }
 
   function joinTicket(state) {
@@ -191,10 +207,10 @@
       <p class="pill">המשחק בחדר · ${gameNames[state.mode]}</p>
       <div class="room-links">
         ${button("copy-join", "שיתוף קישור למשחק", "light")}
-        <details class="tv-menu"><summary>מסך משותף לטלוויזיה</summary><div class="tv-menu-actions">
+        ${duelModes.includes(state.mode) ? "" : `<details class="tv-menu"><summary>מסך משותף לטלוויזיה</summary><div class="tv-menu-actions">
           <a class="button" href="/between/tv?room=${state.code}" target="_blank" rel="noopener">פתיחת המסך</a>
           ${button("copy-tv", "העתקת קישור", "light")}
-        </div></details>
+        </div></details>`}
       </div><p class="share-result" id="share-result" aria-live="polite"></p>`,
       { theme: "yellow", header: "plain-head", layout: "lobby-screen", footer: state.me === state.host
         ? `<button type="button" class="button" id="start" ${state.players.length < 2 ? "disabled" : ""}>${state.players.length < 2 ? "מתחילים כשמצטרף עוד שחקן" : startLabel}</button>${button("leave", "יציאה מהחדר", "plain")}`
@@ -514,9 +530,122 @@
       ${content}${notice()}</section>`;
   }
 
+  function duelCoverArt(mode) {
+    const faces = mode === "grid" ? ["frog", "robot", "boy"] : ["grandma", "cat", "beanie"];
+    const gamePiece = mode === "grid"
+      ? '<span class="cover-grid-art"><i>×</i><i></i><i>○</i><i></i><i>×</i><i></i><i>○</i><i></i><i>×</i></span>'
+      : '<span class="cover-check-art"><i>✓</i><i>✓</i><i>×</i></span>';
+    return `<span class="duel-cover-art" aria-hidden="true" dir="ltr">
+      ${faces.map(face => `<span class="duel-cover-face">${photo(face, 72)}</span>`).join("")}
+      ${gamePiece}
+    </span>`;
+  }
+
+  function duelHome(mode) {
+    return withHeader(`<h1>${gameNames[mode]}</h1>
+      <div class="duel-hero card" data-game="${mode}">${duelCoverArt(mode)}</div>
+      <p>${duelDescriptions[mode]}</p>
+      ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
+      ${button("create", "פתיחת חדר לחבר", "light")}${button("join", "הצטרפות בקוד", "plain")}
+      <a href="/games">כל המשחקים</a>`, { header: "plain-head", layout: "duel-screen" });
+  }
+
+  function duelTrack(state) {
+    const showMarks = state.mode === "grid" && state.order;
+    return `<ul class="duel-track">${state.players.map(player => `<li class="card" data-current="${player.id === state.actor}">
+      ${photo(player.face, 32)}<strong>${esc(player.name)}${player.id === state.me ? " · אתם" : ""}</strong>
+      ${showMarks ? `<span class="duel-symbol">${state.order[0] === player.id ? "×" : "○"}</span>`
+        : `<b>${numberHTML(player.score)} נק׳</b>`}
+    </li>`).join("")}</ul>`;
+  }
+
+  function duelBoard(state) {
+    const enabled = state.phase === "grid-pick" && state.actor === state.me;
+    return `<div class="duel-board" role="group" aria-label="לוח שלוש בשורה">
+      ${state.board.map((cell, index) => {
+        const mark = cell.owner ? cell.owner === state.order[0] ? "×" : "○" : "";
+        return `<button type="button" class="card" data-cell="${index}" data-mark="${mark}"
+          data-winning="${state.line?.includes(index) || false}" data-active="${state.cell === index}"
+          aria-label="${esc(cell.topic)}${mark ? ` · ${mark}` : ""}" ${!enabled || mark ? "disabled" : ""}>
+          ${mark ? `<span class="duel-symbol">${mark}</span>` : ""}<small>${esc(cell.topic)}</small></button>`;
+      }).join("")}</div>`;
+  }
+
+  function gridPlay(state) {
+    const actor = state.players.find(player => player.id === state.actor);
+    const own = state.actor === state.me;
+    const reveal = state.phase === "grid-reveal";
+    const question = state.question;
+    const label = reveal ? state.results.correct ? "תשובה נכונה! המשבצת נתפסה"
+      : state.results.pick === null ? "הזמן נגמר" : "המשבצת נשארת פנויה"
+      : own ? state.phase === "grid-pick" ? "התור שלכם · בחרו משבצת" : "התור שלכם · בחרו תשובה"
+        : `התור של ${esc(actor?.name)}`;
+    const choices = question ? `<div class="duel-question card"><h2>${esc(question.prompt)}</h2>
+      <div class="duel-answers">${question.options.map((option, index) => `<button type="button" class="button light"
+        data-grid-answer="${index}" data-answer="${!reveal ? "" : question.answers.includes(index) ? "right" : state.results.pick === index ? "wrong" : ""}"
+        aria-label="${esc(option)}${reveal && question.answers.includes(index) ? " · תשובה נכונה"
+          : reveal && state.results.pick === index ? " · תשובה שגויה" : ""}"
+        ${!own || reveal ? "disabled" : ""}>${esc(option)}</button>`).join("")}</div></div>` : "";
+    return `<p class="duel-status" role="status">${label}</p>${choices}${duelBoard(state)}`;
+  }
+
+  function confidencePlay(state) {
+    const reveal = state.phase === "confidence-reveal";
+    const locked = Array.isArray(state.entry);
+    const own = state.results?.find(row => row.id === state.me);
+    const rival = state.results?.find(row => row.id !== state.me);
+    const selected = own?.picks || state.entry || [...picks];
+    const hint = reveal ? "התשובות הנכונות מסומנות בירוק" : locked ? "התשובות נעולות · מחכים ליריב" : "אפשר לסמן כמה תשובות";
+    const choices = state.question.options.map((option, index) => {
+      const chosen = selected.includes(index);
+      const rivalChose = rival?.picks.includes(index);
+      const result = !reveal ? "" : state.question.answers.includes(index) ? "right" : chosen || rivalChose ? "wrong" : "";
+      const resultLabel = result === "right" ? " · תשובה נכונה" : result === "wrong" ? " · תשובה שגויה" : "";
+      const selections = reveal ? `<small>${chosen ? "אתם" : ""}${chosen && rivalChose ? " · " : ""}
+        ${rivalChose ? "היריב" : ""}</small>` : "";
+      return `<button type="button" class="button light" data-confidence-pick="${index}" aria-pressed="${chosen}"
+        data-answer="${result}" aria-label="${esc(option + resultLabel)}" ${reveal || locked ? "disabled" : ""}>
+        <span>${esc(option)}</span>${selections}</button>`;
+    }).join("");
+    const tally = reveal ? `<ul class="duel-round-score">${state.results.map(row => `<li>${esc(state.players.find(player => player.id === row.id)?.name)}
+      <b>${numberHTML(row.points > 0 ? "+" + row.points : row.points)}</b></li>`).join("")}</ul>` : "";
+    return `<p class="duel-status" role="status">${hint}</p>
+      <div class="duel-question card"><h2>${esc(state.question.prompt)}</h2><div class="duel-answers">${choices}</div></div>
+      ${tally}${!locked && !reveal ? button("confidence-lock", picks.size ? "נעילת תשובות" : "דילוג על השאלה") : ""}
+      ${reveal && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לסיכום" : "לשאלה הבאה") : ""}`;
+  }
+
+  function duelRoom(state) {
+    const heading = `<h1>${gameNames[state.mode]}</h1>`;
+    const leave = button("leave", state.phase === "lobby" ? "ביטול החיפוש" : "יציאה מהמשחק", "plain");
+    const settings = { header: "plain-head", layout: "duel-screen", footer: leave };
+    if (state.phase === "lobby") {
+      return state.format !== "quick" ? lobby(state) : withHeader(`${heading}
+        <div class="duel-hero card" data-game="${state.mode}">${duelCoverArt(state.mode)}</div>
+        <h2 role="status">מחפשים יריב…</h2><p>המשחק יתחיל כשיצטרף עוד שחקן.</p>
+        ${button("switch-solo", "משחק לבד בינתיים", "light")}`, settings);
+    }
+    if (state.phase === "duel-over") {
+      const soloScore = state.mode === "confidence" && state.format === "solo";
+      const summary = soloScore ? `הניקוד שלכם · ${numberHTML(state.players[0].score)}`
+        : state.winner === state.me ? "ניצחתם!" : state.winner ? "היריב ניצח" : "תיקו!";
+      const reason = { left: "היריב יצא מהמשחק", offline: "החיבור של היריב התנתק" }[state.reason];
+      const again = state.format === "solo" ? button("again", "משחק נוסף")
+        : state.format === "quick" ? button("search-again", "חיפוש יריב חדש") : "";
+      return withHeader(`${heading}<h2 class="duel-final">${summary}</h2>${reason ? `<p>${reason}</p>` : ""}
+        ${duelTrack(state)}${state.board ? duelBoard(state) : ""}${again}`, settings);
+    }
+    const countdown = state.phase === "duel-countdown";
+    return withHeader(`${heading}${duelTrack(state)}
+      <div class="duel-timing">${countdown ? "מתחילים בעוד" : state.roundCount ? `שאלה ${state.round} מתוך ${state.roundCount}` : ""}
+        <span class="pill" data-clock aria-label="שניות שנותרו"></span></div>
+      ${countdown ? "" : state.mode === "grid" ? gridPlay(state) : confidencePlay(state)}`, settings);
+  }
+
   function render({ replay = false, resetScroll = false } = {}) {
-    const focus = document.activeElement?.id;
-    const gameScroll = app.querySelector(".games-list")?.scrollLeft;
+    const active = document.activeElement;
+    const focus = active?.id;
+    const duelFocus = ["cell", "grid-answer", "confidence-pick"].find(name => active?.hasAttribute(`data-${name}`));
     const openMenus = Array.from(app.querySelectorAll("details[open]"), menu => menu.className);
     const standingsOpen = !resetScroll && document.getElementById("game-standings-toggle")?.getAttribute("aria-expanded") === "true";
     let markup;
@@ -528,6 +657,7 @@
     else if (screen === "edit") markup = editProfile();
     else if (screen === "leaders") markup = leaders();
     else if (!model) markup = withHeader('<p>נכנסים לחדר…</p>');
+    else if (duelModes.includes(model.mode)) markup = duelRoom(model);
     else if (model.phase === "lobby") markup = lobby(model);
     else if (model.mode === "who") markup = whoScreen(model);
     else if (model.phase === "topic") markup = category(model);
@@ -536,9 +666,6 @@
     else markup = podium(model);
     app.classList.toggle("animated", replay);
     app.innerHTML = markup;
-    const gameList = app.querySelector(".games-list");
-    if (gameList && gameScroll !== undefined) gameList.scrollLeft = gameScroll;
-    else gameList?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (!resetScroll) {
       for (const menu of app.querySelectorAll("details")) menu.open = openMenus.includes(menu.className);
     }
@@ -554,6 +681,9 @@
       input?.setSelectionRange(input.value.length, input.value.length);
     }
     if (!resetScroll && focus === "game-standings-toggle") document.getElementById(focus)?.focus({ preventScroll: true });
+    if (!resetScroll && duelFocus) {
+      app.querySelector(`[data-${duelFocus}="${active.getAttribute(`data-${duelFocus}`)}"]`)?.focus({ preventScroll: true });
+    }
     if (resetScroll) window.scrollTo(0, 0);
     updateClock();
   }
@@ -597,6 +727,7 @@
     const rosterKey = state.phase === "lobby" ? state.players.map(player => player.id).join(",") : "";
     const key = `${state.phase}:${state.round}:${state.turn?.number ?? ""}:${!!state.entry}:${state.entry?.tier ?? ""}:${rosterKey}`;
     if (before?.round !== state.round || before?.phase === "lobby") {
+      picks.clear();
       Object.assign(draft, { guess: "", tier: null, topic: "" });
     }
     if (screen !== "room" && !tv) return;
@@ -627,8 +758,8 @@
     updateClock();
   }
 
-  async function poll() {
-    if (!roomCode || (!tv && !seat) || polling) return;
+  async function poll(force = false) {
+    if (!roomCode || (!tv && !seat) || polling || (busy && !force)) return;
     polling = true;
     const current = epoch;
     try {
@@ -639,9 +770,11 @@
     } catch (problem) {
       if (current !== epoch) return;
       if (!tv && ["no_room", "no_seat"].includes(problem.message)) {
+        const wasQuickSearch = model?.format === "quick" && model.phase === "lobby";
         keepSeat(null);
         model = null;
-        screen = "join";
+        screen = wasQuickSearch || problem.message === "no_room" && duelModes.includes(selectedGame || landing) ? "home" : "join";
+        if (screen === "home") roomCode = "";
       }
       const nextError = errors[problem.message] || "הייתה תקלה. אפשר לנסות שוב.";
       if (error !== nextError) {
@@ -664,8 +797,34 @@
         version = "";
         accept(result);
       }
+      return true;
     } catch (problem) {
       error = errors[problem.message] || "הפעולה לא הצליחה. נסו שוב.";
+      render();
+    } finally { busy = false; }
+  }
+
+  async function enterDuel(mode, format) {
+    if (busy || !duelModes.includes(mode)) return;
+    if (duelRequest?.mode !== mode || duelRequest.format !== format) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const requestId = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+      duelRequest = { mode, format, requestId };
+    }
+    busy = true;
+    error = "";
+    try {
+      const acquired = await api("/create", duelRequest);
+      duelRequest = null;
+      keepSeat(acquired);
+      selectedGame = mode;
+      roomCode = acquired.code;
+      screen = "room";
+      picks.clear();
+      render({ resetScroll: true });
+      await poll(true);
+    } catch (problem) {
+      error = errors[problem.message] || "לא הצלחנו להיכנס למשחק. אפשר לנסות שוב.";
       render();
     } finally { busy = false; }
   }
@@ -739,6 +898,26 @@
       selectedGame = button.dataset.game;
       markChoice("game", selectedGame);
       document.getElementById("create").disabled = false;
+      app.querySelector(".duel-entry-actions").hidden = !duelModes.includes(selectedGame);
+    } else if (button.dataset.cell !== undefined) {
+      await action("grid-cell", { cell: Number(button.dataset.cell), round: model.round });
+    } else if (button.dataset.gridAnswer !== undefined) {
+      await action("grid-answer", { pick: Number(button.dataset.gridAnswer), round: model.round });
+    } else if (button.dataset.confidencePick !== undefined) {
+      const pick = Number(button.dataset.confidencePick);
+      if (picks.has(pick)) picks.delete(pick);
+      else picks.add(pick);
+      button.setAttribute("aria-pressed", picks.has(pick));
+      document.getElementById("confidence-lock").textContent = picks.size ? "נעילת תשובות" : "דילוג על השאלה";
+    } else if (id === "confidence-lock") {
+      await action("confidence-answer", { picks: [...picks], round: model.round });
+    } else if (id === "duel-next") {
+      await action(id, { round: model.round });
+    } else if (id === "duel-quick" || id === "duel-solo") {
+      await enterDuel(selectedGame || landing, id === "duel-quick" ? "quick" : "solo");
+    } else if (id === "switch-solo" || id === "search-again") {
+      const mode = model.mode;
+      if (await action("leave")) await enterDuel(mode, id === "switch-solo" ? "solo" : "quick");
     } else if (button.dataset.topic) {
       draft.topic = button.dataset.topic; markChoice("topic", draft.topic);
       document.getElementById("pick-topic").disabled = false;
@@ -831,7 +1010,7 @@
         });
         keepSeat(acquired); roomCode = acquired.code; screen = "room";
         history.replaceState(null, "", path);
-        render(); await poll();
+        render(); await poll(true);
       }
     } catch (problem) {
       error = errors[problem.message] || "הפעולה לא הצליחה. נסו שוב.";
@@ -841,7 +1020,7 @@
 
   if (seat && (!roomCode || roomCode === seat.code)) { roomCode = seat.code; screen = "room"; }
   else if (seat) keepSeat(null);
-  if (!tv && landing !== "between") document.title = landing === "who" ? "אסימון · מי אני?" : "אסימון · כל המשחקים";
+  if (!tv && landing !== "between") document.title = `אסימון · ${gameNames[landing] || "כל המשחקים"}`;
   if (tv) document.body.classList.add("theatre");
   render({ replay: true });
   api("/session").then(result => {

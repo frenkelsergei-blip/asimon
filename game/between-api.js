@@ -1,6 +1,7 @@
 "use strict";
 
 const engine = require("./between");
+const duel = require("./duel");
 const { auth } = require("./between-auth");
 
 function json(value, status = 200, headers = {}) {
@@ -42,19 +43,31 @@ async function operate(room, operation, store, save) {
   const now = Date.now();
   if (!room || now - room.changedAt >= engine.idleMs) throw new engine.GameError("no_room", 404);
   const { op, data, token, profile } = operation;
+  const isDuel = duel.modes.includes(room.mode);
+  if (room.format === "quick" && room.phase === "lobby" && now - room.changedAt >= duel.matchIdleMs) {
+    throw new engine.GameError("no_room", 404);
+  }
   if (op === "join") {
+    if (isDuel && room.format !== "invite") throw new engine.GameError("no_room", 404);
     const seat = engine.addPlayer(room, data, profile, now);
     await save(room);
     return seat;
   }
 
   const player = engine.sessionPlayer(room, token);
-  if ((op === "action" || token) && !player) throw new engine.GameError("no_seat", 404);
-  const bank = room.mode !== "who" && (room.phase !== "lobby" || op === "action") ? await store.bank() : null;
-  let dirty = engine.advance(room, bank, now);
-  if (player) dirty = engine.refreshPlayer(room, player, now) || dirty;
+  if ((op === "action" || token || isDuel) && !player) throw new engine.GameError("no_seat", 404);
+  const needsBank = room.mode === "between" && (room.phase !== "lobby" || op === "action");
+  const bank = needsBank ? await store.bank() : null;
+  let dirty = false;
+  if (isDuel) {
+    dirty = engine.refreshPlayer(room, player, now);
+    dirty = duel.offline(room, player, now) || engine.advance(room, bank, now) || dirty;
+  } else {
+    dirty = engine.advance(room, bank, now);
+    if (player) dirty = engine.refreshPlayer(room, player, now) || dirty;
+  }
   const saveResult = async () => {
-    if (room.phase !== "over" || room.finalized) return;
+    if (isDuel || room.phase !== "over" || room.finalized) return;
     const winners = engine.winners(room);
     const entries = room.players.filter(seat => seat.user).map(seat => ({
       user: seat.user, score: seat.score, won: winners.includes(seat.id)
@@ -78,20 +91,52 @@ function memoryRooms(store, allowed, maxRooms) {
   const pending = new Map();
   const sweep = () => {
     const now = Date.now();
-    for (const [code, room] of rooms) if (now - room.changedAt >= engine.idleMs && !pending.has(code)) rooms.delete(code);
+    for (const [code, room] of rooms) {
+      const idle = room.format === "quick" && room.phase === "lobby" ? duel.matchIdleMs : engine.idleMs;
+      if (now - room.changedAt >= idle && !pending.has(code)) rooms.delete(code);
+    }
   };
   return {
     async create(data, profile, request) {
       const mode = data.mode ?? "between";
+      const format = data.format ?? "invite";
       if (!engine.modes.includes(mode)) throw new engine.GameError("mode_invalid", 400);
-      if (!allowed(request)) throw new engine.GameError("slow_down", 429);
+      if (format !== "invite" && (!duel.modes.includes(mode) || !["quick", "solo"].includes(format))) {
+        throw new engine.GameError("mode_invalid", 400);
+      }
+      if (format !== "invite" && (typeof data.requestId !== "string" || !/^[a-f0-9]{32}$/.test(data.requestId))) {
+        throw new engine.GameError("bad_request", 400);
+      }
       sweep();
+      if (format !== "invite") {
+        // Matching and starting run synchronously so two arrivals cannot claim the same seat.
+        for (const room of rooms.values()) {
+          if (room.mode !== mode || room.format !== format) continue;
+          const existing = room.players.find(player => player.requestId === data.requestId);
+          if (existing) return { code: room.code, token: existing.token };
+        }
+      }
+      if (format === "quick") {
+        for (const room of rooms.values()) {
+          if (room.mode !== mode || room.format !== format || room.phase !== "lobby") continue;
+          if (Date.now() - room.changedAt >= duel.matchIdleMs) continue;
+          if (profile && room.players.some(player => player.user === profile.id)) continue;
+          const now = Date.now();
+          const seat = engine.addPlayer(room, data, profile, now);
+          engine.sessionPlayer(room, seat.token).requestId = data.requestId;
+          duel.start(room, engine.shuffle, now);
+          return seat;
+        }
+      }
+      if (!allowed(request)) throw new engine.GameError("slow_down", 429);
       if (rooms.size >= maxRooms) throw new engine.GameError("busy", 503);
       let code;
       do { code = engine.makeCode(); } while (rooms.has(code));
       const now = Date.now();
-      const room = engine.makeRoom(code, now, mode);
+      const room = engine.makeRoom(code, now, mode, format);
       const seat = engine.addPlayer(room, data, profile, now);
+      if (format !== "invite") engine.sessionPlayer(room, seat.token).requestId = data.requestId;
+      if (format === "solo") duel.start(room, engine.shuffle, now);
       rooms.set(code, room);
       return seat;
     },
