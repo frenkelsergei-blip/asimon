@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.19.1", date:"2026-12-03", lines:[
+    { kind:"fix",
+      en:"Swipe sideways between game covers and reach every home-screen action on your phone without scrolling down.",
+      he:"מחליקים לצדדים לבחירת משחק ומגיעים לכל הכפתורים במסך הראשי גם בטלפון." },
+  ]},
+
   { v:"0.19.0", date:"2026-12-03", lines:[
     { kind:"new",
       en:"Play Three in a Row or How Sure Are You? on your own, with a friend, or against an opponent you meet online.",

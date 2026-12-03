@@ -25,7 +25,7 @@
   let session = { google: false, profile: null, shareOrigin: location.origin };
   let model = null;
   let seat = tv ? null : readSeat();
-  let selectedGame = "";
+  let selectedGame = landing === "games" ? gameCovers[0].mode : "";
   let duelRequest = null;
   const picks = new Set();
   let draft = { name: "", face: "", guess: "", tier: null, topic: "" };
@@ -135,6 +135,7 @@
       ? button("profile", esc(session.profile.name), "light")
       : googleButton();
     return withHeader(`<h1 class="games-heading"><img src="/asimon-game-picker-title.webp" alt="מה משחקים?"></h1>
+      <div class="games-carousel">
       <div class="games-list" role="group" aria-label="בחירת משחק">
         ${gameCovers.map(({ mode, title, art }) => `<button type="button" class="game-cover" data-game="${mode}"
           aria-label="${gameNames[mode]}" aria-pressed="${mode === selectedGame}">
@@ -142,12 +143,18 @@
             : `<span class="duel-cover-title">${gameNames[mode]}</span>${duelCoverArt(mode)}`}
           <img class="game-cover-check" src="/asimon-cover-check.webp" alt="">
         </button>`).join("")}
-      </div><div class="games-actions">
+      </div></div>
+      <div class="games-pages" role="group" aria-label="מעבר בין משחקים">
+        ${gameCovers.map(({ mode }) => `<button type="button" data-game-page="${mode}" aria-label="${gameNames[mode]}"
+          aria-current="${mode === selectedGame}"></button>`).join("")}
+      </div>
+      <div class="games-actions">
         <div class="duel-entry-actions" ${duelModes.includes(selectedGame) ? "" : "hidden"}>
           ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
         </div>
-        <button type="button" class="button" id="create" ${selectedGame ? "" : "disabled"}>פתיחת חדר</button>
-        ${button("join", "הצטרפות בקוד", "light")}
+        <div class="game-room-actions">
+          ${button("create", "פתיחת חדר")}${button("join", "הצטרפות בקוד", "light")}
+        </div>
       </div><div class="account">${account}</div>`,
       { header: "plain-head", layout: "games-screen" });
   }
@@ -666,6 +673,11 @@
     else markup = podium(model);
     app.classList.toggle("animated", replay);
     app.innerHTML = markup;
+    const games = app.querySelector(".games-list");
+    if (games) {
+      centerGame(games, selectedGame);
+      games.addEventListener("scroll", () => selectCenteredGame(games), { passive: true });
+    }
     if (!resetScroll) {
       for (const menu of app.querySelectorAll("details")) menu.open = openMenus.includes(menu.className);
     }
@@ -866,6 +878,40 @@
     });
   }
 
+  function selectGame(mode) {
+    if (mode === selectedGame) return;
+    selectedGame = mode;
+    markChoice("game", mode);
+    app.querySelectorAll("[data-game-page]").forEach(page => {
+      page.setAttribute("aria-current", page.dataset.gamePage === mode);
+    });
+    app.querySelector(".games-actions .duel-entry-actions").hidden = !duelModes.includes(mode);
+  }
+
+  function horizontalCenter(element) {
+    const box = element.getBoundingClientRect();
+    return box.left + box.width / 2;
+  }
+
+  function centerGame(list, mode) {
+    const cover = list.querySelector(`[data-game="${mode}"]`);
+    if (cover) list.scrollLeft += horizontalCenter(cover) - horizontalCenter(list);
+  }
+
+  function selectCenteredGame(list) {
+    if (!list.isConnected) return;
+    const center = horizontalCenter(list);
+    let closest = null;
+    let distance = Infinity;
+    for (const cover of list.children) {
+      const offset = Math.abs(horizontalCenter(cover) - center);
+      if (offset >= distance) continue;
+      closest = cover;
+      distance = offset;
+    }
+    if (closest) selectGame(closest.dataset.game);
+  }
+
   function refreshGuess() {
     document.getElementById("guess-number").style.setProperty("--guess-length", draft.guess.length || 2);
     app.querySelectorAll("[data-tier]").forEach(button => {
@@ -894,11 +940,10 @@
     const id = button.id;
     if (button.dataset.face) {
       draft.face = button.dataset.face; markChoice("face", draft.face);
-    } else if (button.dataset.game) {
-      selectedGame = button.dataset.game;
-      markChoice("game", selectedGame);
-      document.getElementById("create").disabled = false;
-      app.querySelector(".duel-entry-actions").hidden = !duelModes.includes(selectedGame);
+    } else if (button.dataset.game || button.dataset.gamePage) {
+      const mode = button.dataset.game || button.dataset.gamePage;
+      selectGame(mode);
+      centerGame(app.querySelector(".games-list"), mode);
     } else if (button.dataset.cell !== undefined) {
       await action("grid-cell", { cell: Number(button.dataset.cell), round: model.round });
     } else if (button.dataset.gridAnswer !== undefined) {

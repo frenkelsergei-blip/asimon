@@ -7,6 +7,7 @@ The table below covers the classic word game.
 
 | feature | where | held by |
 |---|---|---|
+| Full-height mobile game picker with swipe and direct carousel controls | `public/between.js`, `public/between.css` | responsive browser check |
 | Three in a Row, a category board with a computer opponent in solo play | `game/duel.js`, `public/between.js` | `duel.test.js` |
 | How Sure Are You?, seven questions with multiple correct choices | `game/duel.js`, `game/duel-questions.js` | `duel.test.js` |
 | Two-player invite rooms and automatic online matching by game | `game/between-api.js` | `duel.test.js` |

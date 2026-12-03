@@ -5,6 +5,12 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.19.1 — 2026-12-03
+
+### Fixed
+
+- Swipe sideways between game covers and reach every home-screen action on your phone without scrolling down.
+
 ## 0.19.0 — 2026-12-03
 
 ### Added
