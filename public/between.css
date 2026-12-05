@@ -689,7 +689,6 @@ html:has(.games-screen), body:has(.games-screen) {
   box-shadow: 0 4px 0 var(--ink);
 }
 .games-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.games-actions .duel-entry-actions:not([hidden]) { display: contents; }
 .games-actions .button {
   min-height: 42px;
   padding: 6px 5px;
@@ -698,12 +697,11 @@ html:has(.games-screen), body:has(.games-screen) {
   font: 800 clamp(.87rem, 4.3vw, 1.08rem)/1.15 var(--heading);
   transition: transform .17s ease, box-shadow .17s ease;
 }
-.games-actions #duel-quick, .games-panel[data-duel="false"] #create {
+.games-actions #duel-quick {
   grid-column: 1 / -1;
   min-height: clamp(46px, 6.2dvh, 53px);
   font-size: clamp(1rem, 4.9vw, 1.25rem);
 }
-.games-panel[data-duel="true"] #create { background-color: var(--paper); color: var(--ink); }
 .games-utilities {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -906,6 +904,7 @@ html:has(.games-screen), body:has(.games-screen) {
 .duel-screen .pane { gap: 14px; padding-top: 6px; }
 .duel-screen h1, .duel-screen .pane > p, .duel-screen .pane > h2, .duel-screen .pane > a { text-align: center; }
 .duel-hero { container-type: inline-size; width: 65%; max-width: 235px; aspect-ratio: 1.55; margin: 0 auto; position: relative; }
+.duel-hero > img { display: block; width: 100%; height: 100%; padding: 8px; object-fit: contain; }
 .duel-hero .duel-cover-art { inset: 8% 6% 8%; }
 .duel-status { font-weight: 800; }
 .duel-track, .duel-round-score {
@@ -915,6 +914,10 @@ html:has(.games-screen), body:has(.games-screen) {
   padding: 0;
   gap: 7px;
   list-style: none;
+}
+.duel-track[data-group="true"], .duel-round-score[data-group="true"] {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .duel-track li, .duel-round-score li {
   display: flex;

@@ -112,7 +112,9 @@
       <h1 class="title-card"><img src="${titleArt}" alt="${title}"></h1>
       <img class="home-art" src="${heroArt}" alt="">
       <p class="tagline">${tagline}</p>
-    </div><div class="home-buttons">${button("create", "פתיחת חדר")}${button("join", "הצטרפות לחדר", "light")}</div>`;
+    </div><div class="home-buttons">${button("duel-quick", "חיפוש יריב")}
+      ${button("duel-solo", "משחק לבד", "light")}${button("create", "פתיחת חדר", "light")}
+      ${button("join", "הצטרפות בקוד", "plain")}</div>`;
   }
 
   function home() {
@@ -148,12 +150,11 @@
         ${gameCovers.map(({ mode }) => `<button type="button" data-game-page="${mode}" aria-label="${gameNames[mode]}"
           aria-current="${mode === selectedGame}"></button>`).join("")}
       </div>
-      <div class="games-panel" data-duel="${duelModes.includes(selectedGame)}">
+      <div class="games-panel">
         <div class="games-actions">
-          <div class="duel-entry-actions" ${duelModes.includes(selectedGame) ? "" : "hidden"}>
-            ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
-          </div>
-          ${button("create", "פתיחת חדר")}
+          ${button("duel-quick", "חיפוש יריב")}
+          ${button("duel-solo", "משחק לבד", "light")}
+          ${button("create", "פתיחת חדר", "light")}
         </div>
         <div class="games-utilities">
           ${button("join", "הצטרפות בקוד", "plain")}
@@ -216,6 +217,7 @@
     return withHeader(`<div class="lobby-title">${inkRays()}<h1 class="title-tag">החדר של ${esc(host?.name)}</h1>${inkRays()}</div>
       ${joinTicket(state)}<p class="pill">${state.players.length === 1 ? "שחקן אחד בחדר" : `${state.players.length} שחקנים בחדר`}</p>${roster(state)}
       <p class="pill">המשחק בחדר · ${gameNames[state.mode]}</p>
+      ${state.mode === "grid" && state.players.length > 2 ? '<p class="form-hint">המשחק יחלק אתכם לשתי קבוצות. בכל תור שחקן אחר בקבוצה בוחר משבצת ועונה.</p>' : ""}
       <div class="room-links">
         ${button("copy-join", "שיתוף קישור למשחק", "light")}
         ${duelModes.includes(state.mode) ? "" : `<details class="tv-menu"><summary>מסך משותף לטלוויזיה</summary><div class="tv-menu-actions">
@@ -230,7 +232,8 @@
 
   function whoRules() {
     return withHeader(`<h1>איך משחקים?</h1><ol class="rule-list">
-      <li>בתור שלכם יש לכם דקה לשאול בקול שאלות כן או לא ולנחש את השם בקלף שלכם. שאר השחקנים רואים את השם.</li>
+      <li>במשחק לבד או בחיפוש יריב, בוחרים דמות לפי רמזים שנפתחים בהדרגה. ככל שעונים מוקדם יותר, מקבלים יותר נקודות.</li>
+      <li>בחדר עם חברים, בתור שלכם יש לכם דקה לשאול בקול שאלות כן או לא ולנחש את השם בקלף שלכם. שאר השחקנים רואים את השם.</li>
       <li>כשמישהו מנחש נכון, אחד השחקנים האחרים לוחץ על ״ניחשו נכון״. אם השעון כבר נגמר, מסמנים אם הניחוש היה בזמן. אישור בשלב הזה נרשם כפתרון ב־60 שניות.</li>
       <li>בסוף הסיבוב מדרגים לפי זמן הפתרון. בשניים רק הראשון מקבל ניקוד. בשלושה שני הראשונים, ומארבעה שחקנים שלושת הראשונים.</li>
       <li>המקומות שווים 3, 2 ו־1 נקודות. רמז פרטי בתור שלכם מוריד נקודה מהניקוד שקיבלתם. בשוויון בזמן, מי שניחש בלי רמז קודם, ואז סדר התורות קובע.</li>
@@ -313,6 +316,10 @@
     });
   }
 
+  function leaveOpenPlay(state) {
+    return state.format === "invite" ? "" : button("leave", "יציאה מהמשחק", "plain");
+  }
+
   function roundHeader(state, topic, clock = true) {
     return `<div class="round-strip"><span>שאלה ${state.round} מתוך ${state.roundCount}</span>${topic ? `<span>${esc(topic)}</span>` : ""}
       ${clock && state.deadline ? '<span class="clock" data-clock dir="ltr"></span>' : ""}</div>`;
@@ -336,8 +343,9 @@
         <img class="waiting-paper" src="/between-card-stack.png" alt="">
         <div class="waiting-avatar">${photo(chooser?.face || "fox", 128)}</div><strong>השאלה<br>תופיע כאן</strong></div>`}`,
     { theme: choosing ? "yellow" : "lilac", header: choosing ? "blue" : "plain-head",
-      layout: choosing ? "category-screen choosing" : "category-screen waiting", footer: choosing
-        ? `<button type="button" class="button" id="pick-topic" ${draft.topic ? "" : "disabled"}>בוחרים</button>` : "" });
+      layout: choosing ? "category-screen choosing" : "category-screen waiting",
+      footer: `${choosing ? `<button type="button" class="button" id="pick-topic" ${draft.topic ? "" : "disabled"}>בוחרים</button>` : ""}
+        ${leaveOpenPlay(state)}` });
   }
 
   function rangeScale(interval, limits, correct) {
@@ -388,8 +396,8 @@
     if (!editing) content += `${roster(state, true)}<p class="status-line">${canTighten ? "אפשר לצמצם את הטווח בדרגה אחת" : "מחכים לכולם"}</p>`;
     return withHeader(`${roundHeader(state, question.topic)}${liveStandings(state)}<h1 class="question">${esc(question.prompt)}</h1>${content}`, {
       header: "blue", layout: "guess-screen",
-      footer: editing ? `<button type="button" id="lock" class="button" ${attempt === null || draft.tier === null ? "disabled" : ""}>נעלתי</button>`
-        : canTighten ? `${button("tighten", `מצמצמים ל־${numberHTML(prettyRange(range(entry.number, question.widths[entry.tier - 1])))}`)}${button("keep", "נשארים עם הטווח", "light")}` : ""
+      footer: `${editing ? `<button type="button" id="lock" class="button" ${attempt === null || draft.tier === null ? "disabled" : ""}>נעלתי</button>`
+        : canTighten ? `${button("tighten", `מצמצמים ל־${numberHTML(prettyRange(range(entry.number, question.widths[entry.tier - 1])))}`)}${button("keep", "נשארים עם הטווח", "light")}` : ""}${leaveOpenPlay(state)}`
     });
   }
 
@@ -402,6 +410,7 @@
 
   function roundWinner(state) {
     const leaders = state.players.filter(player => state.roundWinners?.includes(player.id));
+    if (state.format === "solo") return `<p class="status-line">נקודות בסיבוב · ${numberHTML(state.results[0]?.total ?? 0)}</p>`;
     if (!leaders.length) return '<p class="round-winner nobody">אף אחד לא פגע בסיבוב</p>';
     const label = leaders.length === 1 ? "ניצחון בסיבוב" : "ניצחון משותף בסיבוב";
     return `<div class="round-winner">${confetti()}<div class="winner-faces">${leaders.slice(0, 3).map(celebratingFace).join("")}</div>
@@ -437,8 +446,9 @@
         <p>מי שבחר את הנושא מקבל נקודה אם היה בין המובילים לפני הבונוס. הניקוד הגבוה מנצח. בשוויון חיובי יש ניצחון משותף, גם אם אחד היה קרוב יותר.</p>
       </details>
       <section class="score-section"><h2>טבלה מצטברת</h2>${standings(state)}</section>`,
-    { theme: "yellow", header: "plain-head", layout: "reveal-screen", footer: state.me === state.host
-      ? button("next", state.round === state.roundCount ? "לסיכום המשחק" : "לסיבוב הבא") : "" });
+    { theme: "yellow", header: "plain-head", layout: "reveal-screen",
+      footer: `${state.me === state.host ? button("next", state.round === state.roundCount ? "לסיכום המשחק" : "לסיבוב הבא") : ""}
+        ${leaveOpenPlay(state)}` });
   }
 
   function standings(state) {
@@ -448,20 +458,25 @@
   }
 
   function endTitle(state) {
+    if (state.format === "solo") return `הניקוד שלכם · ${numberHTML(state.players[0].score)}`;
+    if (state.format === "quick" && state.winners.length !== 1) return "תיקו!";
     const names = state.players.filter(player => state.winners.includes(player.id)).map(player => player.name);
-    if (!names.length) return "סיימנו את המשחק";
+    if (!names.length) return state.format === "quick" ? "היריב ניצח" : "סיימנו את המשחק";
     return names.length === 1 ? `הניצחון של ${esc(names[0])}!` : `ניצחון משותף · ${esc(names.join(" + "))}`;
   }
 
   function podium(state) {
-    const winners = state.players.filter(player => state.winners.includes(player.id));
+    const winners = state.format === "solo" ? [] : state.players.filter(player => state.winners.includes(player.id));
     const single = winners.length === 1;
+    const reason = rivalExit(state.reason);
     return withHeader(`<div class="podium-title">${inkRays()}<h1 class="title-tag">${endTitle(state)}</h1>${inkRays()}</div>
+      ${reason ? `<p class="status-line">${reason}</p>` : ""}
       ${winners.length ? `<div class="winner-card ${single ? "single" : "shared card"}">
         ${winners.slice(0, 5).map(celebratingFace).join("")}${token("drop-token")}${confetti()}
         <strong>${single ? esc(winners[0].name) : `${winners[0].score} נק׳`}</strong></div>` : ""}
       <section class="score-section"><h2>טבלת סיום</h2>${standings(state)}</section>`,
-      { theme: "lilac", header: "plain-head", layout: "podium-screen", footer: `${state.me === state.host ? button("again", "משחק נוסף") : ""}
+      { theme: "lilac", header: "plain-head", layout: "podium-screen", footer: `${state.format === "quick" ? button("search-again", "חיפוש יריב חדש")
+        : state.me === state.host ? button("again", "משחק נוסף") : ""}
         ${session.profile ? button("profile", "הפרופיל שלי", "light") : ""}${button("leave", "יציאה מהחדר", "plain")}` });
   }
 
@@ -563,9 +578,9 @@
 
   function duelTrack(state) {
     const showMarks = state.mode === "grid" && state.order;
-    return `<ul class="duel-track">${state.players.map(player => `<li class="card" data-current="${player.id === state.actor}">
+    return `<ul class="duel-track" data-group="${state.players.length > 2}">${state.players.map(player => `<li class="card" data-current="${player.id === state.actor}">
       ${photo(player.face, 32)}<strong>${esc(player.name)}${player.id === state.me ? " · אתם" : ""}</strong>
-      ${showMarks ? `<span class="duel-symbol">${state.order[0] === player.id ? "×" : "○"}</span>`
+      ${showMarks ? `<span class="duel-symbol">${state.teams[0].includes(player.id) ? "×" : "○"}</span>`
         : `<b>${numberHTML(player.score)} נק׳</b>`}
     </li>`).join("")}</ul>`;
   }
@@ -604,43 +619,57 @@
     const reveal = state.phase === "confidence-reveal";
     const locked = Array.isArray(state.entry);
     const own = state.results?.find(row => row.id === state.me);
-    const rival = state.results?.find(row => row.id !== state.me);
+    const rivals = state.results?.filter(row => row.id !== state.me) || [];
     const selected = own?.picks || state.entry || [...picks];
-    const hint = reveal ? "התשובות הנכונות מסומנות בירוק" : locked ? "התשובות נעולות · מחכים ליריב" : "אפשר לסמן כמה תשובות";
+    const who = state.mode === "who";
+    const waitingFor = state.players.length > 2 ? "שאר השחקנים" : "היריב";
+    const hint = reveal ? who ? "הזהות נחשפה" : "התשובות הנכונות מסומנות בירוק"
+      : locked ? `${who ? "התשובה נעולה" : "התשובות נעולות"} · מחכים ל${waitingFor}`
+        : who ? "תשובה נכונה עם פחות רמזים שווה יותר נקודות" : "אפשר לסמן כמה תשובות";
+    const clues = who ? `<ol class="rule-list">${state.question.clues.map(clue => `<li>${esc(clue)}</li>`).join("")}</ol>` : "";
     const choices = state.question.options.map((option, index) => {
       const chosen = selected.includes(index);
-      const rivalChose = rival?.picks.includes(index);
+      const rivalPicks = rivals.filter(row => row.picks.includes(index));
+      const rivalChose = rivalPicks.length > 0;
       const result = !reveal ? "" : state.question.answers.includes(index) ? "right" : chosen || rivalChose ? "wrong" : "";
       const resultLabel = result === "right" ? " · תשובה נכונה" : result === "wrong" ? " · תשובה שגויה" : "";
-      const selections = reveal ? `<small>${chosen ? "אתם" : ""}${chosen && rivalChose ? " · " : ""}
-        ${rivalChose ? "היריב" : ""}</small>` : "";
+      const names = rivalPicks.map(row => state.players.find(player => player.id === row.id)?.name).filter(Boolean);
+      const selections = reveal ? `<small>${esc([...(chosen ? ["אתם"] : []), ...names].join(" · "))}</small>` : "";
       return `<button type="button" class="button light" data-confidence-pick="${index}" aria-pressed="${chosen}"
         data-answer="${result}" aria-label="${esc(option + resultLabel)}" ${reveal || locked ? "disabled" : ""}>
         <span>${esc(option)}</span>${selections}</button>`;
     }).join("");
-    const tally = reveal ? `<ul class="duel-round-score">${state.results.map(row => `<li>${esc(state.players.find(player => player.id === row.id)?.name)}
+    const tally = reveal ? `<ul class="duel-round-score" data-group="${state.players.length > 2}">${state.results.map(row => `<li>${esc(state.players.find(player => player.id === row.id)?.name)}
       <b>${numberHTML(row.points > 0 ? "+" + row.points : row.points)}</b></li>`).join("")}</ul>` : "";
     return `<p class="duel-status" role="status">${hint}</p>
-      <div class="duel-question card"><h2>${esc(state.question.prompt)}</h2><div class="duel-answers">${choices}</div></div>
-      ${tally}${!locked && !reveal ? button("confidence-lock", picks.size ? "נעילת תשובות" : "דילוג על השאלה") : ""}
+      <div class="duel-question card"><h2>${esc(state.question.prompt)}</h2>${clues}<div class="duel-answers">${choices}</div></div>
+      ${tally}${!who && !locked && !reveal ? button("confidence-lock", picks.size ? "נעילת תשובות" : "דילוג על השאלה") : ""}
       ${reveal && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לסיכום" : "לשאלה הבאה") : ""}`;
+  }
+
+  function rivalExit(reason) {
+    return { left: "היריב יצא מהמשחק", offline: "החיבור של היריב התנתק" }[reason];
+  }
+
+  function quickLobby(state) {
+    const art = gameCovers.find(cover => cover.mode === state.mode).art;
+    return withHeader(`<h1>${gameNames[state.mode]}</h1>
+      <div class="duel-hero card" data-game="${state.mode}">${art ? `<img src="${art}" alt="">` : duelCoverArt(state.mode)}</div>
+      <h2 role="status">מחפשים יריב…</h2><p>המשחק יתחיל כשיצטרף עוד שחקן.</p>
+      ${button("switch-solo", "משחק לבד בינתיים", "light")}`, {
+      header: "plain-head", layout: "duel-screen", footer: button("leave", "ביטול החיפוש", "plain")
+    });
   }
 
   function duelRoom(state) {
     const heading = `<h1>${gameNames[state.mode]}</h1>`;
     const leave = button("leave", state.phase === "lobby" ? "ביטול החיפוש" : "יציאה מהמשחק", "plain");
     const settings = { header: "plain-head", layout: "duel-screen", footer: leave };
-    if (state.phase === "lobby") {
-      return state.format !== "quick" ? lobby(state) : withHeader(`${heading}
-        <div class="duel-hero card" data-game="${state.mode}">${duelCoverArt(state.mode)}</div>
-        <h2 role="status">מחפשים יריב…</h2><p>המשחק יתחיל כשיצטרף עוד שחקן.</p>
-        ${button("switch-solo", "משחק לבד בינתיים", "light")}`, settings);
-    }
     if (state.phase === "duel-over") {
-      const soloScore = state.mode === "confidence" && state.format === "solo";
+      const soloScore = state.mode !== "grid" && state.format === "solo";
       const summary = soloScore ? `הניקוד שלכם · ${numberHTML(state.players[0].score)}`
-        : state.winner === state.me ? "ניצחתם!" : state.winner ? "היריב ניצח" : "תיקו!";
-      const reason = { left: "היריב יצא מהמשחק", offline: "החיבור של היריב התנתק" }[state.reason];
+        : state.winners?.includes(state.me) ? "ניצחתם!" : state.winner ? "הניצחון של הצד השני" : "תיקו!";
+      const reason = rivalExit(state.reason);
       const again = state.format === "solo" ? button("again", "משחק נוסף")
         : state.format === "quick" ? button("search-again", "חיפוש יריב חדש") : "";
       return withHeader(`${heading}<h2 class="duel-final">${summary}</h2>${reason ? `<p>${reason}</p>` : ""}
@@ -668,8 +697,11 @@
     else if (screen === "edit") markup = editProfile();
     else if (screen === "leaders") markup = leaders();
     else if (!model) markup = withHeader('<p>נכנסים לחדר…</p>');
-    else if (duelModes.includes(model.mode)) markup = duelRoom(model);
-    else if (model.phase === "lobby") markup = lobby(model);
+    else if (model.phase === "lobby") markup = model.format === "quick" ? quickLobby(model) : lobby(model);
+    else if (duelModes.includes(model.mode) || model.mode === "who" && model.format !== "invite") markup = duelRoom(model);
+    else if (model.phase === "between-start") markup = withHeader(`<h1>בין לבין</h1>${duelTrack(model)}
+      <div class="duel-timing">מתחילים בעוד <span class="pill" data-clock></span></div>`,
+      { header: "plain-head", layout: "duel-screen", footer: leaveOpenPlay(model) });
     else if (model.mode === "who") markup = whoScreen(model);
     else if (model.phase === "topic") markup = category(model);
     else if (model.phase === "guess" || model.phase === "tighten") markup = guessScreen(model);
@@ -789,7 +821,7 @@
         const wasQuickSearch = model?.format === "quick" && model.phase === "lobby";
         keepSeat(null);
         model = null;
-        screen = wasQuickSearch || problem.message === "no_room" && duelModes.includes(selectedGame || landing) ? "home" : "join";
+        screen = wasQuickSearch || problem.message === "no_room" && Object.hasOwn(gameNames, selectedGame || landing) ? "home" : "join";
         if (screen === "home") roomCode = "";
       }
       const nextError = errors[problem.message] || "הייתה תקלה. אפשר לנסות שוב.";
@@ -821,7 +853,7 @@
   }
 
   async function enterDuel(mode, format) {
-    if (busy || !duelModes.includes(mode)) return;
+    if (busy || !Object.hasOwn(gameNames, mode)) return;
     if (duelRequest?.mode !== mode || duelRequest.format !== format) {
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       const requestId = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
@@ -889,10 +921,7 @@
     app.querySelectorAll("[data-game-page]").forEach(page => {
       page.setAttribute("aria-current", page.dataset.gamePage === mode);
     });
-    const panel = app.querySelector(".games-panel");
-    const duel = duelModes.includes(mode);
-    panel.dataset.duel = duel;
-    panel.querySelector(".duel-entry-actions").hidden = !duel;
+
   }
 
   function horizontalCenter(element) {
@@ -957,6 +986,10 @@
       await action("grid-answer", { pick: Number(button.dataset.gridAnswer), round: model.round });
     } else if (button.dataset.confidencePick !== undefined) {
       const pick = Number(button.dataset.confidencePick);
+      if (model.mode === "who") {
+        await action("confidence-answer", { picks: [pick], round: model.round });
+        return;
+      }
       if (picks.has(pick)) picks.delete(pick);
       else picks.add(pick);
       button.setAttribute("aria-pressed", picks.has(pick));

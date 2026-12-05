@@ -1,5 +1,7 @@
 "use strict";
 
+const more = require("./duel-more-questions");
+
 const categories = {
   "טבע": [
     ["איזו מהחיות הבאות היא יונק?", "דולפין", "כריש", "תמנון", "פינגווין"],
@@ -269,5 +271,8 @@ const confidence = [
   ["אילו פעילויות משתמשות במצנח או בכנף רחיפה?", ["צניחה חופשית", "צלילת מכלים", "רחיפה במצנח", "חתירה בקיאק", "קפיצה במוט"], [0, 2]],
   ["אילו מדינות נמצאות בחצי האי האיברי?", ["ספרד", "יוון", "פורטוגל", "פולין", "שוודיה"], [0, 2]]
 ];
+
+for (const [topic, questions] of Object.entries(more.categories)) categories[topic].push(...questions);
+confidence.push(...more.confidence);
 
 module.exports = { categories, confidence };

@@ -41,21 +41,21 @@ function shuffle(list) {
 
 function makeRoom(code, now, mode = "between", format = "invite") {
   return {
-    code, mode, format, gameId: randomUUID(), changedAt: now, phase: "lobby", host: null,
+    code, mode, format, forfeit: null, finalWinners: null, gameId: randomUUID(), changedAt: now, phase: "lobby", host: null,
     players: [], order: [], chooser: null, round: 0, used: [], history: [],
     choices: [], question: null, deadline: null, finalized: false
   };
 }
 
 function resetLobby(room, now) {
-  const { code, mode, players, host } = room;
-  Object.assign(room, makeRoom(code, now, mode), { players, host, who: null });
+  const { code, mode, format, players, host } = room;
+  Object.assign(room, makeRoom(code, now, mode, format), { players, host, who: null });
   for (const player of players) { player.entry = null; player.score = 0; }
 }
 
 function addPlayer(room, form, profile, now) {
   if (room.phase !== "lobby") throw new GameError("already_started");
-  if (room.players.length >= (duel.modes.includes(room.mode) ? 2 : 8)) throw new GameError("room_full");
+  if (room.players.length >= (room.format === "invite" ? 8 : 2)) throw new GameError("room_full");
   if (profile && room.players.some(player => player.user === profile.id)) throw new GameError("already_joined");
   const nameTaken = name => room.players.some(player => player.name.toLowerCase() === name.toLowerCase());
   let name = nickname(form.name) || (profile && profile.name);
@@ -103,8 +103,9 @@ function offer(room, bank, now) {
   const categories = Object.keys(topics).filter(topic => bank.some(q => q.topic === topic && !room.used.includes(q.id)));
   const varied = categories.filter(topic => topic !== room.question?.topic);
   room.choices = shuffle(varied.length >= 3 ? varied : categories).slice(0, 3);
-  if (room.round === 8) room.choices[2] = "room";
+  if (room.round === 8 && room.format !== "solo") room.choices[2] = "room";
   room.question = null;
+  room.results = null;
   room.players.forEach(player => { player.entry = null; });
   room.phase = "topic";
   room.deadline = now + 16_000;
@@ -143,7 +144,7 @@ function reveal(room, now) {
   });
   const top = Math.max(0, ...room.results.map(row => row.points + row.exactBonus));
   const chooser = room.results.find(row => row.id === room.chooser);
-  if (top && chooser && chooser.points + chooser.exactBonus === top) chooser.bonus = 1;
+  if (room.format !== "solo" && top && chooser && chooser.points + chooser.exactBonus === top) chooser.bonus = 1;
   for (const row of room.results) {
     row.total = row.points + row.exactBonus + row.bonus;
     room.players.find(player => player.id === row.id).score += row.total;
@@ -172,10 +173,38 @@ function nextRound(room, bank, now) {
   }
 }
 
+function startOpenPlay(room, now) {
+  if (duel.usesRoom(room)) duel.start(room, shuffle, now);
+  else {
+    room.order = shuffle(room.players.map(player => player.id));
+    room.phase = "between-start";
+    room.deadline = now + 3_000;
+    room.changedAt = now;
+  }
+}
+
+function offline(room, player, now) {
+  if (duel.usesRoom(room)) return duel.offline(room, player, now);
+  if (room.format !== "quick" || ["lobby", "over"].includes(room.phase) || !duel.absentOpponent(room, player, now)) return false;
+  finishAgainstRival(room, player, "offline", now);
+  return true;
+}
+
+function finishAgainstRival(room, player, reason, now) {
+  room.phase = "over";
+  room.deadline = null;
+  room.finishedAt = now;
+  room.changedAt = now;
+  if (room.round !== roundCount || !room.results) {
+    room.forfeit = { winner: player.id, reason };
+  }
+}
+
 function advance(room, bank, now) {
-  if (duel.modes.includes(room.mode)) return duel.advance(room, shuffle, now);
+  if (duel.usesRoom(room)) return duel.advance(room, shuffle, now);
   if (!room.deadline || now < room.deadline) return false;
-  if (room.phase === "topic") pickQuestion(room, room.choices[0], bank, now);
+  if (room.phase === "between-start") offer(room, bank, now);
+  else if (room.phase === "topic") pickQuestion(room, room.choices[0], bank, now);
   else if (room.phase === "guess") finishGuess(room, now);
   else if (room.phase === "tighten") reveal(room, now);
   else if (room.phase === "reveal") nextRound(room, bank, now);
@@ -185,12 +214,14 @@ function advance(room, bank, now) {
 }
 
 function winners(room) {
+  if (room.forfeit) return [room.forfeit.winner];
+  if (room.finalWinners) return room.finalWinners;
   const high = Math.max(0, ...room.players.map(player => player.score));
   return high ? room.players.filter(player => player.score === high).map(player => player.id) : [];
 }
 
 function action(room, player, body, bank, now) {
-  if (duel.modes.includes(room.mode)) {
+  if (duel.usesRoom(room)) {
     const error = duel.action(room, player, body, shuffle, now);
     if (error) throw new GameError(error, error === "host_only" ? 403 : error === "duel_invalid" ? 400 : 409);
     return;
@@ -200,6 +231,12 @@ function action(room, player, body, bank, now) {
     throw new GameError("host_only", 403);
   }
   if (body.type === "leave") {
+    const rival = room.players.find(other => other !== player);
+    if (room.format === "quick" && rival && !["lobby", "over"].includes(room.phase)) {
+      const finalRoundRevealed = room.phase === "reveal" && room.round === roundCount;
+      if (finalRoundRevealed) room.finalWinners = winners(room);
+      finishAgainstRival(room, rival, "left", now);
+    }
     room.players = room.players.filter(candidate => candidate !== player);
     room.order = room.order.filter(id => id !== player.id);
     if (host) room.host = room.players[0]?.id ?? null;
@@ -258,9 +295,9 @@ function action(room, player, body, bank, now) {
     if (room.players.every(candidate => !candidate.entry || candidate.entry.tier === 0 || candidate.entry.adjusted)) reveal(room, now);
   } else if (body.type === "next" && room.phase === "reveal" && host) {
     nextRound(room, bank, now);
-  } else if (body.type === "again" && room.phase === "over") {
-    Object.assign(room, makeRoom(room.code, now), { players: room.players, host: room.host });
-    room.players.forEach(candidate => { candidate.score = 0; candidate.entry = null; });
+  } else if (body.type === "again" && room.phase === "over" && room.format !== "quick") {
+    resetLobby(room, now);
+    if (room.format === "solo") startOpenPlay(room, now);
   } else {
     throw new GameError("wrong_phase");
   }
@@ -268,16 +305,16 @@ function action(room, player, body, bank, now) {
 }
 
 function view(room, player, now) {
-  const showResults = room.phase === "reveal" || room.phase === "over";
+  const showResults = room.phase === "reveal" || room.phase === "over" && Boolean(room.results);
   const state = {
-    code: room.code, mode: room.mode, phase: room.phase, round: room.round,
+    code: room.code, mode: room.mode, format: room.format, phase: room.phase, round: room.round,
     roundCount: room.mode === "who" ? null : roundCount, now, deadline: room.deadline,
     host: room.host, chooser: room.chooser, me: player?.id ?? null,
     players: room.players.map(candidate => ({
       id: candidate.id, name: candidate.name, face: candidate.face, score: candidate.score, locked: !!candidate.entry
     }))
   };
-  if (duel.modes.includes(room.mode)) return duel.view(room, state, player);
+  if (duel.usesRoom(room)) return duel.view(room, state, player, now);
   if (room.mode === "who") return { ...state, ...who.view(room, player) };
   if (room.phase === "topic") state.choices = room.choices.map(key => ({ key, name: topics[key] || "החדר שלנו" }));
   if (room.question) {
@@ -294,11 +331,14 @@ function view(room, player, now) {
     }
   }
   if (player?.entry) state.entry = player.entry;
-  if (room.phase === "over") state.winners = winners(room);
+  if (room.phase === "over") {
+    state.winners = winners(room);
+    state.reason = room.forfeit?.reason ?? null;
+  }
   return state;
 }
 
 module.exports = {
   GameError, faces, modes, idleMs, nickname, makeCode, makeRoom, addPlayer, sessionPlayer, shuffle,
-  refreshPlayer, advance, action, view, winners, bounds, roundCount
+  refreshPlayer, startOpenPlay, offline, advance, action, view, winners, bounds, roundCount
 };

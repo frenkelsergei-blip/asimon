@@ -2,14 +2,44 @@
 
 const { randomInt } = require("node:crypto");
 const { categories, confidence } = require("./duel-questions");
+const identities = require("./who-cards");
 
 const modes = ["grid", "confidence"];
 const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const confidenceRounds = 7;
+const whoRounds = 5;
+const clueMs = 8_000;
 const gridTurnLimit = 18;
 const matchIdleMs = 16_000;
 const offlineMs = 45_000;
 const botId = "bot";
+const confidenceByPrompt = new Map();
+for (const row of confidence) {
+  if (!confidenceByPrompt.has(row[0])) confidenceByPrompt.set(row[0], []);
+  confidenceByPrompt.get(row[0]).push(row);
+}
+const confidenceGroups = [...confidenceByPrompt.values()];
+
+function usesRoom(room) {
+  return modes.includes(room.mode) || room.mode === "who" && room.format !== "invite";
+}
+
+function rounds(room) {
+  return room.mode === "who" ? whoRounds : confidenceRounds;
+}
+
+function whoDeck(shuffle) {
+  const roster = Object.keys(identities);
+  return shuffle(roster).slice(0, whoRounds).map(identity => {
+    // The bank groups similar careers together. Nearby names give each clue plausible alternatives.
+    const index = roster.indexOf(identity);
+    const clues = identities[identity];
+    const eligible = name => name !== identity && identities[name][0] !== clues[0];
+    const nearby = roster.slice(Math.max(0, index - 6), index + 7).filter(eligible);
+    const options = nearby.length >= 3 ? nearby : roster.filter(eligible);
+    return ["מי אני לפי הרמזים?", [identity, ...shuffle(options).slice(0, 3)], [0], clues];
+  });
+}
 
 function start(room, shuffle, now) {
   const names = Object.keys(categories);
@@ -17,11 +47,15 @@ function start(room, shuffle, now) {
     board: room.mode === "grid" ? shuffle(names).map(topic => ({
       topic, owner: null, deck: shuffle(categories[topic])
     })) : null,
-    deck: room.mode === "confidence" ? shuffle(confidence).slice(0, confidenceRounds) : null,
+    deck: room.mode === "who" ? whoDeck(shuffle)
+      : room.mode === "confidence" ? shuffle(confidenceGroups).slice(0, confidenceRounds).map(group => shuffle(group)[0]) : null,
     order: shuffle(room.players.map(player => player.id)),
     question: null, results: null, cell: null, line: null, winner: null, reason: null
   };
-  if (room.format === "solo" && room.mode === "grid") room.duel.order.push(botId);
+  if (room.mode === "grid") {
+    if (room.format === "solo") room.duel.order.push(botId);
+    room.duel.teams = [0, 1].map(side => room.duel.order.filter((_, index) => index % 2 === side));
+  }
   room.round = 0;
   room.players.forEach(player => { player.score = 0; player.entry = null; });
   room.phase = "duel-countdown";
@@ -29,8 +63,9 @@ function start(room, shuffle, now) {
   room.changedAt = now;
 }
 
-function finish(room, now, winner = null, reason = null) {
-  room.duel.winner = winner;
+function finish(room, now, winners = [], reason = null) {
+  room.duel.winners = winners;
+  room.duel.winner = winners[0] ?? null;
   room.duel.reason = reason;
   room.phase = "duel-over";
   room.deadline = null;
@@ -43,7 +78,9 @@ function gridTurn(room, now) {
   duel.cell = null;
   duel.question = null;
   duel.results = null;
-  const actor = duel.order[(room.round - 1) % duel.order.length];
+  const side = (room.round - 1) % 2;
+  const activeTeam = duel.teams[side].filter(id => id === botId || room.players.some(player => player.id === id));
+  const actor = activeTeam[Math.floor((room.round - 1) / 2) % activeTeam.length];
   duel.actor = actor;
   room.phase = actor === botId ? "grid-bot" : "grid-pick";
   room.deadline = now + (actor === botId ? 1_400 : 15_000);
@@ -65,8 +102,9 @@ function resolveGrid(room, pick, now) {
   const duel = room.duel;
   const correct = duel.question?.answers.includes(pick) ?? false;
   if (correct) {
-    duel.board[duel.cell].owner = duel.actor;
-    duel.line = lines.find(line => line.every(index => duel.board[index].owner === duel.actor)) || null;
+    const team = duel.teams.find(team => team.includes(duel.actor))[0];
+    duel.board[duel.cell].owner = team;
+    duel.line = lines.find(line => line.every(index => duel.board[index].owner === team)) || null;
   }
   duel.results = { pick, correct };
   room.phase = "grid-reveal";
@@ -88,20 +126,21 @@ function playBot(room, shuffle, now) {
 
 function confidenceRound(room, shuffle, now) {
   room.round++;
-  room.players.forEach(player => { player.entry = null; });
-  const [prompt, labels, correct] = room.duel.deck[room.round - 1];
+  room.players.forEach(player => { player.entry = null; player.cluePoints = 0; });
+  const [prompt, labels, correct, clues] = room.duel.deck[room.round - 1];
   const options = shuffle(labels);
-  room.duel.question = { prompt, options, answers: correct.map(i => options.indexOf(labels[i])) };
+  room.duel.question = { prompt, options, clues, answers: correct.map(i => options.indexOf(labels[i])) };
   room.duel.results = null;
   room.phase = "confidence-pick";
-  room.deadline = now + 22_000;
+  room.deadline = now + (clues ? 3 * clueMs : 22_000);
 }
 
 function revealConfidence(room, now) {
   const answers = room.duel.question.answers;
   room.duel.results = room.players.map(player => {
     const picks = player.entry || [];
-    const points = picks.reduce((score, index) => score + (answers.includes(index) ? 1 : -1), 0);
+    const points = room.mode === "who" ? player.cluePoints ?? 0
+      : picks.reduce((score, index) => score + (answers.includes(index) ? 1 : -1), 0);
     player.score += points;
     return { id: player.id, picks, points };
   });
@@ -112,22 +151,25 @@ function revealConfidence(room, now) {
 function finishRevealed(room, now) {
   const duel = room.duel;
   if (room.phase === "grid-reveal") {
-    if (duel.line) finish(room, now, duel.actor);
+    if (duel.line) finish(room, now, duel.teams.find(team => team.includes(duel.actor)));
     else if (room.round >= gridTurnLimit || duel.board.every(square => square.owner)) finish(room, now);
     else return false;
-  } else if (room.phase === "confidence-reveal" && room.round === confidenceRounds) {
-    const [first, second] = room.players;
-    const winner = !second || first.score === second.score ? null : first.score > second.score ? first.id : second.id;
-    finish(room, now, winner);
+  } else if (room.phase === "confidence-reveal" && room.round === rounds(room)) {
+    const top = Math.max(...room.players.map(player => player.score));
+    const leaders = room.players.filter(player => player.score === top).map(player => player.id);
+    finish(room, now, leaders.length === room.players.length ? [] : leaders);
   } else return false;
   return true;
 }
 
+function absentOpponent(room, player, now) {
+  return player && room.players.some(other => other !== player && now - other.lastSeen > offlineMs);
+}
+
 function offline(room, player, now) {
   if (!player || !["quick", "invite"].includes(room.format) || ["lobby", "duel-over"].includes(room.phase)) return false;
-  const rival = room.players.find(other => other !== player);
-  if (!rival || now - rival.lastSeen <= offlineMs) return false;
-  if (!finishRevealed(room, now)) finish(room, now, player.id, "offline");
+  if (room.players.length !== 2 || room.duel.order.length !== 2 || !absentOpponent(room, player, now)) return false;
+  if (!finishRevealed(room, now)) finish(room, now, [player.id], "offline");
   room.changedAt = now;
   return true;
 }
@@ -162,18 +204,30 @@ function advance(room, shuffle, now) {
   return true;
 }
 
+function visibleClues(room, now) {
+  return Math.max(1, Math.min(3, 4 - Math.ceil((room.deadline - now) / clueMs)));
+}
+
 function action(room, player, body, shuffle, now) {
   const { type, round, cell, pick, picks } = body;
   const duel = room.duel;
   if (type === "leave") {
     const ended = room.phase === "duel-over" || (duel && finishRevealed(room, now));
-    const winner = room.players.find(other => other !== player);
     room.players = room.players.filter(other => other !== player);
-    if (room.host === player.id) room.host = winner?.id ?? null;
-    if (duel && !ended && winner) finish(room, now, winner.id, "left");
+    if (room.host === player.id) room.host = room.players[0]?.id ?? null;
+    if (duel && !ended && room.players.length) {
+      const emptyTeam = duel.teams?.some(team => !room.players.some(other => team.includes(other.id)));
+      if (room.players.length === 1 || emptyTeam) {
+        finish(room, now, room.players.map(other => other.id), "left");
+      } else if (room.mode === "grid" && duel.actor === player.id && ["grid-pick", "grid-answer"].includes(room.phase)) {
+        resolveGrid(room, null, now);
+      } else if (room.phase === "confidence-pick" && room.players.every(other => other.entry)) {
+        revealConfidence(room, now);
+      }
+    }
   } else if (type === "start" && room.phase === "lobby" && room.format === "invite") {
     if (player.id !== room.host) return "host_only";
-    if (room.players.length !== 2) return "need_2";
+    if (room.players.length < 2) return "need_2";
     start(room, shuffle, now);
   } else if (type === "again" && room.phase === "duel-over" && room.format === "solo") {
     start(room, shuffle, now);
@@ -190,9 +244,11 @@ function action(room, player, body, shuffle, now) {
     resolveGrid(room, pick, now);
   } else if (type === "confidence-answer" && room.phase === "confidence-pick") {
     if (player.entry) return "locked";
-    if (!Array.isArray(picks) || picks.length > duel.question.options.length || new Set(picks).size !== picks.length ||
+    if (!Array.isArray(picks) || picks.length > (room.mode === "who" ? 1 : duel.question.options.length) ||
+      new Set(picks).size !== picks.length ||
       picks.some(index => !Number.isInteger(index) || !duel.question.options[index])) return "duel_invalid";
     player.entry = picks;
+    if (room.mode === "who" && duel.question.answers.includes(picks[0])) player.cluePoints = 4 - visibleClues(room, now);
     if (room.players.every(other => other.entry)) revealConfidence(room, now);
   } else {
     return "wrong_phase";
@@ -200,10 +256,10 @@ function action(room, player, body, shuffle, now) {
   room.changedAt = now;
 }
 
-function view(room, state, player) {
+function view(room, state, player, now) {
   const duel = room.duel;
   state.format = room.format;
-  state.roundCount = room.mode === "confidence" ? confidenceRounds : null;
+  state.roundCount = room.mode === "grid" ? null : rounds(room);
   if (!duel) return state;
   const revealed = ["grid-reveal", "confidence-reveal", "duel-over"].includes(room.phase);
   if (duel.order.includes(botId)) {
@@ -211,18 +267,21 @@ function view(room, state, player) {
   }
   state.board = duel.board?.map(({ topic, owner }) => ({ topic, owner }));
   state.order = duel.order;
+  state.teams = duel.teams;
   state.actor = duel.actor;
   state.cell = duel.cell;
   state.line = duel.line;
   state.reason = duel.reason;
   state.winner = duel.winner;
+  state.winners = duel.winners;
   if (duel.question) {
-    const { prompt, options, answers } = duel.question;
+    const { prompt, options, answers, clues } = duel.question;
     state.question = { prompt, options, ...(revealed && duel.results ? { answers } : {}) };
+    if (clues) state.question.clues = revealed ? clues : clues.slice(0, visibleClues(room, now));
   }
   if (revealed) state.results = duel.results;
   if (player?.entry) state.entry = player.entry;
   return state;
 }
 
-module.exports = { modes, matchIdleMs, start, offline, advance, action, view };
+module.exports = { modes, matchIdleMs, usesRoom, absentOpponent, start, offline, advance, action, view };

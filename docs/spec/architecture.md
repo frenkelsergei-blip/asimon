@@ -226,10 +226,11 @@ reports version, build, uptime and how many rooms are open.
 
 ## Trivia duel rooms
 
-Three in a Row and How Sure Are You? use the same two-phone room endpoints and
-seat tokens as Between. The phone polls for state. The server owns the board,
-clocks, scoring and option order. Only authenticated seats receive duel room
-state. Correct answers and the other player's choices are exposed at reveal.
+All four trivia games use the same room endpoints and seat tokens. Invitation
+rooms seat up to eight players. Quick rooms match two players by mode. Solo
+and quick rooms and the newer trivia engines require a seat token to read
+state. Only the server knows the correct answer and other players' choices
+until reveal.
 
 Quick search holds an invite-free room with one seat. Arrivals take the oldest
 fresh waiting room for that game and start a three-second countdown. The
@@ -237,5 +238,5 @@ match-and-start operation runs synchronously. A waiting room is eligible for
 16 seconds after its latest heartbeat. Explicit cancellation releases its
 seat immediately. Quick and solo room creation accept a random request ID so
 a client can retry after a dropped response without acquiring another seat.
-An active player can win after the rival leaves or misses 45 seconds of
-heartbeats. Duel scores are scoped to the room.
+In head-to-head play, an active player can win after a rival leaves or misses
+45 seconds of heartbeats. Solo and quick scores are scoped to the room.

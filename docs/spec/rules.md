@@ -407,12 +407,24 @@ Both languages, always. See [content.md](content.md).
 the square. A miss or timeout passes the turn. Three marks in a horizontal,
 vertical or diagonal line win. A full board or 18 turns without a line ends
 in a draw. In solo play, the computer tries to complete or block lines and
-answers correctly four times out of five on average.
+answers correctly four times out of five on average. In an invitation room of
+three to eight players, two teams alternate turns and teammates rotate through
+each team's turns.
 
 **How Sure Are You?** runs for seven questions. Lock any number of answers
 within 22 seconds. Each correct selection adds a point and each incorrect
 selection deducts one. Unsubmitted selections are discarded at timeout.
-The reveal shows both selections when both players lock or time expires.
-It lasts up to six seconds. The higher total wins, with a draw on equal
-scores. In solo play, the total is the result and players can advance the
-reveal early.
+The reveal shows all selections when everyone locks or time expires.
+It lasts up to six seconds. The highest total wins; players tied at the
+highest total share the win. In solo play, the total is the result and
+players can advance the reveal early. Invitation rooms seat up to eight.
+
+**Who Am I?** solo and quick play give everyone the same identity and four
+candidate names, with a new clue every eight seconds. Correct answers earn
+3, 2 or 1 points depending on how many clues were visible when selected.
+Choices lock once and become public at reveal. A game runs five rounds.
+Invitation rooms keep the spoken yes/no format.
+
+**Between** solo play keeps ten rounds, with no topic-chooser bonus and a
+score at the end. Quick play uses standard Between rules for the two matched
+players.

@@ -36,6 +36,15 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.20.0", date:"2026-12-05", lines:[
+    { kind:"new",
+      en:"All four games now offer solo play, quick matching and invitation rooms for up to eight players.",
+      he:"בכל ארבעת המשחקים אפשר לשחק לבד, לחפש יריב או לפתוח חדר לעד שמונה משתתפים." },
+    { kind:"change",
+      en:"Three in a Row has 974 questions and How Sure Are You? has 1,188 question-and-answer sets.",
+      he:"ב׳שלוש בשורה׳ יש 974 שאלות, וב׳כמה אתם בטוחים?׳ יש 1,188 כרטיסים עם צירופי תשובות שונים." },
+  ]},
+
   { v:"0.19.3", date:"2026-12-05", lines:[
     { kind:"change",
       en:"Three in a Row now has 162 questions, and How Sure Are You? has 84.",

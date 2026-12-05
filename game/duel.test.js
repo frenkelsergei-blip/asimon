@@ -4,13 +4,15 @@ const assert = require("node:assert/strict");
 const { randomBytes } = require("node:crypto");
 const { createApi, memoryRooms } = require("./between-api");
 const { categories, confidence } = require("./duel-questions");
+const { questions } = require("./between-questions");
+const identities = require("./who-cards");
 
 function validateQuestionBanks() {
   const prompts = new Set();
-  function checkRow(prompt, options) {
+  function checkRow(prompt, options, key = prompt) {
     assert.ok(prompt.trim(), "question has a prompt");
-    assert.ok(!prompts.has(prompt), `duplicate prompt: ${prompt}`);
-    prompts.add(prompt);
+    assert.ok(!prompts.has(key), `duplicate prompt: ${prompt}`);
+    prompts.add(key);
     assert.ok(options.every(option => option.trim()), prompt);
     assert.equal(new Set(options).size, options.length, prompt);
   }
@@ -23,9 +25,11 @@ function validateQuestionBanks() {
       checkRow(prompt, options);
     }
   }
-  assert.ok(confidence.length >= 84, "enough questions for twelve distinct seven-question sets");
+  assert.ok(Object.values(categories).flat().length >= 900);
+  assert.ok(new Set(confidence.map(row => row[0])).size >= 120);
+  assert.ok(confidence.length >= 1000);
   for (const [prompt, options, correct] of confidence) {
-    checkRow(prompt, options);
+    checkRow(prompt, options, JSON.stringify([prompt, [...options].sort()]));
     assert.ok(correct.length >= 2 && correct.length < options.length, prompt);
     assert.equal(new Set(correct).size, correct.length, prompt);
     assert.ok(correct.every(index => Number.isInteger(index) && index >= 0 && index < options.length), prompt);
@@ -38,8 +42,9 @@ async function main() {
   const originalNow = Date.now;
   Date.now = () => now;
 
+  let bankLoads = 0;
   const store = {
-    bank: () => assert.fail("Duel rooms should use their own bank"),
+    bank: () => { bankLoads++; return questions; },
     game: () => assert.fail("Duel scores should not enter the Between leaderboard")
   };
   const api = createApi({}, store, memoryRooms(store, () => true, 100));
@@ -61,7 +66,8 @@ async function main() {
   const correct = question => {
     const board = Object.values(categories).flat().find(row => row[0] === question.prompt);
     if (board) return [question.options.indexOf(board[1])];
-    const [, options, answers] = confidence.find(row => row[0] === question.prompt);
+    const [, options, answers] = confidence.find(([prompt, options]) => prompt === question.prompt &&
+      options.length === question.options.length && options.every(option => question.options.includes(option)));
     return answers.map(i => question.options.indexOf(options[i]));
   };
   const advance = (state, seat) => {
@@ -154,7 +160,6 @@ async function main() {
     const invite = await create("confidence", "invite");
     await act(invite, { type: "start" }, 409);
     const friend = await request("/join", { body: { code: invite.code } });
-    await request("/join", { body: { code: invite.code }, status: 409 });
     await act(friend, { type: "start" }, 403);
     const started = await act(invite, { type: "start" });
     assert.equal(started.phase, "duel-countdown");
@@ -196,7 +201,92 @@ async function main() {
     assert.equal(state.phase, "grid-reveal");
     assert.notEqual(state.results.pick, null);
 
-    console.log("Trivia duels: isolated matchmaking, room re-entry, two full duels, privacy, scoring, timeouts and solo play passed.");
+    const group = await create("confidence", "invite");
+    const groupSeats = [group];
+    for (let i = 1; i < 8; i++) groupSeats.push(await request("/join", { body: { code: group.code } }));
+    await request("/join", { body: { code: group.code }, status: 409 });
+    state = await advance(await act(group, { type: "start" }), group);
+    const groupAnswers = correct(state.question);
+    for (const seat of groupSeats.slice(0, -1)) {
+      const locked = await act(seat, { type: "confidence-answer", round: state.round, picks: groupAnswers });
+      assert.equal(locked.phase, "confidence-pick");
+      assert.equal(locked.question.answers, undefined);
+    }
+    const groupReveal = await act(groupSeats.at(-1), { type: "confidence-answer", round: state.round, picks: [] });
+    assert.equal(groupReveal.phase, "confidence-reveal");
+    assert.equal(groupReveal.results.length, 8);
+
+    const teamHost = await create("grid", "invite");
+    const teamSeats = [teamHost];
+    for (let i = 1; i < 4; i++) teamSeats.push(await request("/join", { body: { code: teamHost.code } }));
+    state = await advance(await act(teamHost, { type: "start" }), teamHost);
+    const players = new Map();
+    for (const seat of teamSeats) players.set((await view(seat)).me, seat);
+    const turns = [];
+    for (const cell of [0, 3, 1, 4, 2]) {
+      const actorSeat = players.get(state.actor);
+      turns.push(state.actor);
+      const question = await act(actorSeat, { type: "grid-cell", round: state.round, cell });
+      const reveal = await act(actorSeat, { type: "grid-answer", round: state.round, pick: correct(question.question)[0] });
+      state = await advance(reveal, actorSeat);
+    }
+    assert.equal(new Set(turns.slice(0, 4)).size, 4, "both teams rotate through their players");
+    assert.deepEqual(state.winners, state.teams[0]);
+
+    const whoSolo = await create("who", "solo");
+    state = await advance(await view(whoSolo), whoSolo);
+    for (let round = 1; round <= 5; round++) {
+      assert.equal(state.question.clues.length, 1);
+      const pick = state.question.options.findIndex(name => identities[name][0] === state.question.clues[0]);
+      assert.ok(pick >= 0);
+      const reveal = await act(whoSolo, { type: "confidence-answer", round, picks: [pick] });
+      assert.equal(reveal.results[0].points, 3);
+      state = await act(whoSolo, { type: "duel-next", round });
+    }
+    assert.equal(state.phase, "duel-over");
+    assert.equal(state.players[0].score, 15);
+
+    const whoA = await create("who", "quick");
+    const whoB = await create("who", "quick");
+    assert.equal(whoA.code, whoB.code);
+    state = await advance(await view(whoA), whoA);
+    now += 8_001;
+    state = await view(whoA);
+    assert.equal(state.question.clues.length, 2);
+    const pick = state.question.options.findIndex(name => identities[name][0] === state.question.clues[0]);
+    const lockedWho = await act(whoA, { type: "confidence-answer", round: 1, picks: [pick] });
+    assert.equal(lockedWho.results, undefined);
+    assert.equal((await view(whoB)).question.answers, undefined);
+    const revealWho = await act(whoB, { type: "confidence-answer", round: 1, picks: [] });
+    assert.equal(revealWho.results.find(row => row.id === lockedWho.me).points, 2);
+
+    assert.equal(bankLoads, 0, "other games never read the numeric bank");
+    const betweenSolo = await create("between", "solo");
+    state = await advance(await view(betweenSolo), betweenSolo);
+    assert.equal(state.phase, "topic");
+    for (let round = 1; round <= 10; round++) {
+      const question = await act(betweenSolo, { type: "topic", topic: state.choices[0].key });
+      const row = questions.find(item => item.prompt === question.question.prompt);
+      const reveal = await act(betweenSolo, { type: "guess", tier: 0, number: row.answer });
+      assert.equal(reveal.results[0].total, 4);
+      state = await act(betweenSolo, { type: "next" });
+    }
+    assert.equal(state.phase, "over");
+    assert.equal(state.players[0].score, 40);
+    assert.equal((await act(betweenSolo, { type: "again" })).phase, "between-start");
+
+    const betweenA = await create("between", "quick");
+    const betweenB = await create("between", "quick");
+    assert.equal(betweenA.code, betweenB.code);
+    await request("/join", { body: { code: betweenA.code }, status: 404 });
+    state = await advance(await view(betweenA), betweenA);
+    assert.equal(state.phase, "topic");
+    await act(betweenB, { type: "leave" });
+    state = await view(betweenA);
+    assert.deepEqual(state.winners, [state.me]);
+    assert.equal(state.reason, "left");
+
+    console.log("Trivia: bank validation, matchmaking, solo modes, private answers, eight-player rooms and rotating teams passed.");
   } finally {
     Date.now = originalNow;
   }
