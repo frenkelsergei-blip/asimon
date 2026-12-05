@@ -5,7 +5,35 @@ const { randomBytes } = require("node:crypto");
 const { createApi, memoryRooms } = require("./between-api");
 const { categories, confidence } = require("./duel-questions");
 
+function validateQuestionBanks() {
+  const prompts = new Set();
+  function checkRow(prompt, options) {
+    assert.ok(prompt.trim(), "question has a prompt");
+    assert.ok(!prompts.has(prompt), `duplicate prompt: ${prompt}`);
+    prompts.add(prompt);
+    assert.ok(options.every(option => option.trim()), prompt);
+    assert.equal(new Set(options).size, options.length, prompt);
+  }
+
+  assert.equal(Object.keys(categories).length, 9);
+  for (const rows of Object.values(categories)) {
+    assert.ok(rows.length >= 18, "enough fresh questions for a full game in one square");
+    for (const [prompt, ...options] of rows) {
+      assert.equal(options.length, 4, prompt);
+      checkRow(prompt, options);
+    }
+  }
+  assert.ok(confidence.length >= 84, "enough questions for twelve distinct seven-question sets");
+  for (const [prompt, options, correct] of confidence) {
+    checkRow(prompt, options);
+    assert.ok(correct.length >= 2 && correct.length < options.length, prompt);
+    assert.equal(new Set(correct).size, correct.length, prompt);
+    assert.ok(correct.every(index => Number.isInteger(index) && index >= 0 && index < options.length), prompt);
+  }
+}
+
 async function main() {
+  validateQuestionBanks();
   let now = Date.now();
   const originalNow = Date.now;
   Date.now = () => now;

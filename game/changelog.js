@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.19.3", date:"2026-12-05", lines:[
+    { kind:"change",
+      en:"Three in a Row now has 162 questions, and How Sure Are You? has 84.",
+      he:"ב׳שלוש בשורה׳ יש עכשיו 162 שאלות, וב׳כמה אתם בטוחים?׳ יש 84." },
+  ]},
+
   { v:"0.19.2", date:"2026-12-03", lines:[
     { kind:"change",
       en:"The main screen puts the game covers and your play options together, with one clear action for the game you choose.",

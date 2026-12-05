@@ -5,6 +5,12 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.19.3 — 2026-12-05
+
+### Changed
+
+- Three in a Row now has 162 questions, and How Sure Are You? has 84.
+
 ## 0.19.2 — 2026-12-03
 
 ### Changed
