@@ -3,7 +3,7 @@
 const { randomInt } = require("node:crypto");
 const { categories, confidence } = require("./duel-questions");
 const identities = require("./who-cards");
-const { timeline } = require("./party-content");
+const { timeline, drawTopics } = require("./party-content");
 
 const modes = ["grid", "confidence", "timeline"];
 const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
@@ -42,12 +42,25 @@ function whoDeck(shuffle) {
   });
 }
 
-function timelineDeck(shuffle) {
-  const topics = shuffle(Object.keys(timeline));
-  const decks = Object.fromEntries(topics.map(topic => [topic, shuffle(timeline[topic])]));
-  return Array.from({ length: confidenceRounds }, (_, index) => {
-    const topic = topics[index % topics.length];
-    const events = decks[topic].splice(0, 4);
+function timelineDeck(room, shuffle) {
+  room.timelineTopics ||= [];
+  room.timelineEvents ||= {};
+  const topics = drawTopics(room.timelineTopics, Object.keys(timeline), confidenceRounds, shuffle);
+  return topics.map(topic => {
+    const deck = room.timelineEvents[topic] ||= shuffle(timeline[topic]);
+    const events = [];
+    const years = new Set();
+    while (events.length < 4) {
+      let index = deck.findIndex(([year]) => !years.has(year));
+      if (index === -1) {
+        const pending = new Set([...deck, ...events]);
+        deck.push(...shuffle(timeline[topic].filter(event => !pending.has(event))));
+        index = deck.findIndex(([year]) => !years.has(year));
+      }
+      const [event] = deck.splice(index, 1);
+      events.push(event);
+      years.add(event[0]);
+    }
     if (events.every(([year], i) => i === 0 || year > events[i - 1][0])) events.push(events.shift());
     return { topic, events };
   });
@@ -70,7 +83,7 @@ function start(room, shuffle, now) {
       topic, owner: null, deck: shuffle(categories[topic])
     })) : null,
     deck: room.mode === "who" ? whoDeck(shuffle)
-      : room.mode === "timeline" ? timelineDeck(shuffle)
+      : room.mode === "timeline" ? timelineDeck(room, shuffle)
       : room.mode === "confidence" ? shuffle(confidenceGroups).slice(0, confidenceRounds).map(group => shuffle(group)[0]) : null,
     order: shuffle(room.players.map(player => player.id)),
     question: null, results: null, cell: null, line: null, winner: null, reason: null
@@ -256,7 +269,10 @@ function action(room, player, body, shuffle, now) {
     if (player.id !== room.host) return "host_only";
     if (room.players.length < 2) return "need_2";
     start(room, shuffle, now);
-  } else if (type === "again" && room.phase === "duel-over" && room.format === "solo") {
+  } else if (type === "again" && room.phase === "duel-over" &&
+    (room.format === "solo" || room.format === "invite" && room.mode === "timeline")) {
+    if (room.host !== player.id) return "host_only";
+    if (room.format === "invite" && room.players.length < 2) return "need_2";
     start(room, shuffle, now);
   } else if (type === "duel-next" && room.format === "solo" && room.phase === "confidence-reveal" && round === room.round) {
     room.deadline = now;

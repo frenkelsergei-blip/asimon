@@ -5,6 +5,12 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.21.1 — 2026-12-05
+
+### Changed
+
+- Time Machine now has 477 events and Knowledge Auction has 400 prompts. Rematches in the same room use the remaining cards.
+
 ## 0.21.0 — 2026-12-05
 
 ### Added

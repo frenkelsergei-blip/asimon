@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.21.1", date:"2026-12-05", lines:[
+    { kind:"change",
+      en:"Time Machine now has 477 events and Knowledge Auction has 400 prompts. Rematches in the same room use the remaining cards.",
+      he:"ב׳מכונת הזמן׳ יש 477 אירועים וב׳מכרז ידע׳ יש 400 קטגוריות. משחק נוסף באותו חדר ממשיך עם הקלפים שנשארו." },
+  ]},
+
   { v:"0.21.0", date:"2026-12-05", lines:[
     { kind:"new",
       en:"Sort four events and score each correctly ordered pair in Time Machine.",

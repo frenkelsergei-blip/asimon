@@ -262,13 +262,14 @@ async function main() {
     assert.equal(revealWho.results.find(row => row.id === lockedWho.me).points, 2);
 
     const dates = new Map(Object.values(party.timeline).flat().map(([year, title]) => [title, year]));
-    assert.ok(dates.size >= 130);
+    assert.ok(dates.size >= 470);
     for (const deck of Object.values(party.timeline)) {
       assert.ok(deck.length >= 8);
-      assert.equal(new Set(deck.map(([year]) => year)).size, deck.length);
+      assert.ok(deck.every(([year, title]) => Number.isInteger(year) && title.trim()));
+      assert.ok(new Set(deck.map(([year]) => year)).size >= 16);
     }
     const themes = Object.values(party.auction).flat();
-    assert.ok(themes.length >= 160);
+    assert.ok(themes.length >= 400);
     assert.equal(new Set(themes).size, themes.length);
 
     const historyHost = await create("timeline", "invite");
@@ -293,6 +294,26 @@ async function main() {
     assert.equal(timelineReveal.phase, "confidence-reveal");
     assert.deepEqual(timelineReveal.results.map(row => row.points), [6, 5, 0, 0]);
     assert.ok(timelineReveal.question.events.every(event => dates.get(event.title) === event.year));
+
+    const seenEvents = new Set(events.map(event => event.title));
+    state = await advance(timelineReveal, historyHost);
+    for (let match = 0; match < 3; match++) {
+      const seenTopics = new Set(match === 0 ? [timelineReveal.question.topic] : []);
+      for (let round = match === 0 ? 2 : 1; round <= 7; round++) {
+        assert.ok(!seenTopics.has(state.question.topic));
+        seenTopics.add(state.question.topic);
+        for (const event of state.question.events) {
+          assert.ok(!seenEvents.has(event.title), "timeline reuses the remaining room deck");
+          seenEvents.add(event.title);
+        }
+        const reveal = await advance(state, historyHost);
+        assert.equal(new Set(reveal.question.events.map(event => event.year)).size, 4);
+        state = await advance(reveal, historyHost);
+      }
+      assert.equal(state.phase, "duel-over");
+      if (match < 2) state = await advance(await act(historyHost, { type: "again" }), historyHost);
+    }
+    assert.equal(seenEvents.size, 84);
 
     await request("/create", { body: { mode: "auction", format: "quick" }, status: 400 });
     const auctionHost = await create("auction", "invite");
@@ -331,6 +352,21 @@ async function main() {
     assert.equal(usedThemes.size, 8);
     assert.equal(state.phase, "auction-over");
     assert.equal(state.players.reduce((total, player) => total + player.score, 0), 8);
+
+    const hostAfterAuction = auctionPlayers.get(state.host);
+    for (let match = 0; match < 2; match++) {
+      state = await act(hostAfterAuction, { type: "again" });
+      const topicSet = new Set();
+      for (let round = 1; round <= 8; round++) {
+        assert.ok(!usedThemes.has(state.theme.prompt), "auction reuses the remaining room deck");
+        assert.ok(!topicSet.has(state.theme.topic));
+        usedThemes.add(state.theme.prompt);
+        topicSet.add(state.theme.topic);
+        await act(hostAfterAuction, { type: "auction-skip", round });
+        state = await act(hostAfterAuction, { type: "auction-next", round });
+      }
+    }
+    assert.equal(usedThemes.size, 24);
 
     assert.equal(bankLoads, 0, "other games never read the numeric bank");
     const betweenSolo = await create("between", "solo");

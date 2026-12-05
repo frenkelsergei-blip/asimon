@@ -1,5 +1,7 @@
 "use strict";
 
+const { events, themes } = require("./party-more-content");
+
 // At year-level precision, equal-year cards are never dealt together.
 const timeline = {
   "חלל ומדע": [
@@ -211,4 +213,16 @@ const auction = {
   ]
 };
 
-module.exports = { timeline, auction };
+Object.assign(timeline, events);
+Object.assign(auction, themes);
+
+function drawTopics(queue, topics, count, shuffle) {
+  const dealt = [];
+  while (dealt.length < count) {
+    if (!queue.length) queue.push(...shuffle(topics.filter(topic => !dealt.includes(topic))));
+    dealt.push(queue.shift());
+  }
+  return dealt;
+}
+
+module.exports = { timeline, auction, drawTopics };

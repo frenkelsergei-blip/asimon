@@ -435,7 +435,8 @@ have 35 seconds to lock their sequence from earliest to latest. Each of the
 six correctly ordered pairs earns one point. When everyone locks or time
 expires, the years and the round score are revealed. Unsubmitted lists earn
 zero. The game runs seven rounds, with solo play, quick matchmaking and
-invitation rooms for up to eight.
+invitation rooms for up to eight. Starting another game in the same room
+continues drawing from its remaining event cards.
 
 **Knowledge Auction** runs eight spoken rounds in an invitation room for
 two to eight people. The opening turn rotates. The opener offers at least
@@ -446,4 +447,5 @@ aloud and can mark the answer complete early. Anyone listening can confirm
 the outcome, except the person who answered. Success earns the bidder a
 point; failure earns the challenger a point. The host advances the
 round. The room handles gameplay state; players use their own voice call
-if they are in different places.
+if they are in different places. Another game in the same room keeps
+drawing from its remaining themes.

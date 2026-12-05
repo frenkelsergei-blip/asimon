@@ -1,9 +1,10 @@
 "use strict";
 
-const { auction } = require("./party-content");
+const { auction, drawTopics } = require("./party-content");
 const roundCount = 8;
-const themes = Object.entries(auction).flatMap(([topic, prompts]) =>
-  prompts.map(prompt => ({ topic, prompt, limit: prompt === "כוכבי לכת במערכת השמש" ? 8 : 12 })));
+const limits = { "כוכבי לכת במערכת השמש": 8, "מדינות שזכו במונדיאל הגברים": 8, "עמדות במגרש כדורסל": 5 };
+const themes = Object.fromEntries(Object.entries(auction).map(([topic, prompts]) => [topic,
+  prompts.map(prompt => ({ topic, prompt, limit: limits[prompt] ?? 12 }))]));
 
 function nextRound(room, now) {
   const auction = room.auction;
@@ -26,7 +27,14 @@ function nextRound(room, now) {
 function start(room, shuffle, now) {
   room.round = 0;
   room.players.forEach(player => { player.score = 0; });
-  room.auction = { order: shuffle(room.players.map(player => player.id)), themes: shuffle(themes), opener: null };
+  room.auctionTopics ||= [];
+  room.auctionCards ||= {};
+  const topics = drawTopics(room.auctionTopics, Object.keys(themes), roundCount, shuffle);
+  const cards = topics.map(topic => {
+    if (!room.auctionCards[topic]?.length) room.auctionCards[topic] = shuffle(themes[topic]);
+    return room.auctionCards[topic].shift();
+  });
+  room.auction = { order: shuffle(room.players.map(player => player.id)), themes: cards, opener: null };
   nextRound(room, now);
 }
 

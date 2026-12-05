@@ -751,7 +751,9 @@
       const summary = soloScore ? `הניקוד שלכם · ${numberHTML(state.players[0].score)}`
         : state.winners?.includes(state.me) ? "ניצחתם!" : state.winner ? "הניצחון של הצד השני" : "תיקו!";
       const reason = rivalExit(state.reason);
-      const again = state.format === "solo" ? button("again", "משחק נוסף")
+      const canReplay = state.format === "solo" || state.mode === "timeline" && state.format === "invite" &&
+        state.host === state.me && state.players.length >= 2;
+      const again = canReplay ? button("again", "משחק נוסף")
         : state.format === "quick" ? button("search-again", "חיפוש יריב חדש") : "";
       return withHeader(`${heading}<h2 class="duel-final">${summary}</h2>${reason ? `<p>${reason}</p>` : ""}
         ${duelTrack(state)}${state.board ? duelBoard(state) : ""}${again}`, settings);
