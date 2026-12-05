@@ -44,6 +44,7 @@
   let leaderMode = selectedGame || landing;
   let data = null;
   let dataRequest = 0;
+  const leaderCache = new Map();
   let clockOffset = 0;
   let replayKey = "";
   let version = "";
@@ -1037,12 +1038,25 @@
 
   async function openData(target) {
     const requestId = ++dataRequest;
-    data = null;
-    if (screen !== target) visit(target);
-    else { error = ""; render(); }
+    const key = target === "leaders" ? `${period}:${leaderMode}` : "";
+    const cached = key ? leaderCache.get(key) : null;
+    if (screen !== target) {
+      data = cached ? cached.value : null;
+      visit(target);
+    } else if (cached) {
+      data = cached.value;
+      error = "";
+      render();
+      if (Date.now() - cached.at < 15_000) return;
+    } else if (target !== "leaders") {
+      data = null;
+      error = "";
+      render();
+    }
     const request = target === "leaders" ? `/leaders?period=${period}&mode=${leaderMode}` : "/profile";
     try {
       const result = await api(request);
+      if (key) leaderCache.set(key, { at: Date.now(), value: result });
       if (screen === target && requestId === dataRequest) { data = result; render(); }
     } catch (problem) {
       if (screen === target && requestId === dataRequest) { error = errors[problem.message] || "הטעינה לא הצליחה."; render(); }

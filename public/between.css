@@ -310,10 +310,18 @@ input { width: 100%; min-height: 49px; border: 2px solid var(--ink); border-radi
 .game-stats li + li { border-top: 1px solid #17161c30; }
 .profile-screen .history small { margin-inline-start: 0; }
 .leader-filter { display: grid; gap: 5px; }
+.leader-filter label { font: 800 .9rem/1.1 var(--heading); color: var(--ink); }
 .leader-filter select {
-  width: 100%; min-height: 46px; padding: 7px 10px; border: 2px solid var(--ink);
+  width: 100%; min-height: 46px; padding: 7px 12px; border: 2px solid var(--ink);
   border-radius: 12px; background-color: var(--paper); color: var(--ink); font: inherit;
+  cursor: pointer;
 }
+.leader-filter select:focus, .leader-filter select:focus-visible {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #1844cf26;
+}
+.leaders-screen .tabs button:focus:not(:focus-visible) { outline: none; }
 .leader-player { min-width: 0; }
 .leader-player small { font-size: .85rem; color: #413752; }
 
