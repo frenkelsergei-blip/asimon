@@ -2,7 +2,7 @@
 
 The classic word game has no build step or database. `node server.js` starts
 both modes on Node 18 or later. The separate [Between](between.md) mode can
-connect to PostgreSQL for questions, accounts and completed games.
+connect to PostgreSQL for questions, shared trivia accounts and completed games.
 
 ```
         phone            phone            phone         screen on the wall
@@ -239,4 +239,12 @@ match-and-start operation runs synchronously. A waiting room is eligible for
 seat immediately. Quick and solo room creation accept a random request ID so
 a client can retry after a dropped response without acquiring another seat.
 In head-to-head play, an active player can win after a rival leaves or misses
-45 seconds of heartbeats. Solo and quick scores are scoped to the room.
+45 seconds of heartbeats.
+
+The room API writes server-settled multiplayer results once per game and
+signed-in player. It keeps an immutable result during a write retry. The
+profile aggregates these records for XP and challenge rewards, so reconnects
+and repeated requests cannot award the same result twice. Profile and room
+payloads omit the Google subject. Public standings show nicknames, characters
+and period totals. A player's history requires their signed session. Room
+responses show XP earned in that game only to the seat that earned it.

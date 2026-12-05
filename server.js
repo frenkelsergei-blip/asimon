@@ -11,7 +11,7 @@ const crypto = require("crypto");
 const { Readable } = require("node:stream");
 const play = require("./game/play");
 const { createApi, memoryRooms } = require("./game/between-api");
-const { fileStore, postgresStore } = require("./game/between-store");
+const { fileStore, postgresStore, d1Store } = require("./game/between-store");
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC = path.join(__dirname, "public");
@@ -266,11 +266,17 @@ function cleanName(s){
     .slice(0, 14);
 }
 
+const hasD1 = !!(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_D1_DATABASE_ID && process.env.CLOUDFLARE_API_TOKEN);
 const betweenStore = process.env.DATABASE_URL ? postgresStore(process.env.DATABASE_URL)
+  : hasD1 ? d1Store({
+    accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
+    databaseId: process.env.CLOUDFLARE_D1_DATABASE_ID,
+    apiToken: process.env.CLOUDFLARE_API_TOKEN
+  })
   : fileStore(process.env.BETWEEN_DATA_FILE || path.join(__dirname, ".data", "between.json"));
 const betweenOrigin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL;
 const betweenEnv = { ...process.env, PUBLIC_ORIGIN: betweenOrigin };
-if (process.env.RENDER && !process.env.DATABASE_URL && !process.env.BETWEEN_DATA_FILE) betweenEnv.SESSION_SECRET = undefined;
+if (process.env.RENDER && !process.env.DATABASE_URL && !hasD1 && !process.env.BETWEEN_DATA_FILE) betweenEnv.SESSION_SECRET = undefined;
 const betweenApi = createApi(betweenEnv, betweenStore, memoryRooms(betweenStore, request =>
   !tooManyCreates(request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "between-local"), MAX_ROOMS));
 

@@ -102,6 +102,8 @@ function resolveGrid(room, pick, now) {
   const duel = room.duel;
   const correct = duel.question?.answers.includes(pick) ?? false;
   if (correct) {
+    const actor = room.players.find(player => player.id === duel.actor);
+    if (actor) actor.score++;
     const team = duel.teams.find(team => team.includes(duel.actor))[0];
     duel.board[duel.cell].owner = team;
     duel.line = lines.find(line => line.every(index => duel.board[index].owner === team)) || null;

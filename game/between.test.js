@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createApi, memoryRooms } = require("./between-api");
-const { fileStore, startDay } = require("./between-store");
+const { fileStore, d1Store, startDay } = require("./between-store");
 const { questions, topics } = require("./between-questions");
 const engine = require("./between");
 const whoGame = require("./who");
@@ -291,12 +291,17 @@ async function main() {
     const gamesCookie = gamesStart.headers.get("set-cookie").split(";")[0];
     const gamesCallback = await api(new Request(`${url}/auth/callback?code=test&state=${gamesState}`, { headers: { cookie: gamesCookie } }));
     assert.equal(gamesCallback.headers.get("location"), "/games");
+    const whoStart = await api(new Request(`${url}/auth/google?from=who&room=ABCD`));
+    const whoOAuthState = new URL(whoStart.headers.get("location")).searchParams.get("state");
+    const whoCookie = whoStart.headers.get("set-cookie").split(";")[0];
+    const whoCallback = await api(new Request(`${url}/auth/callback?code=test&state=${whoOAuthState}`, { headers: { cookie: whoCookie } }));
+    assert.equal(whoCallback.headers.get("location"), "/who?room=ABCD");
     global.fetch = realFetch;
     await call("/profile", { name: "נועה", face: "fox" }, { auth: true });
     assert.equal((await call("/session", undefined, { auth: true })).profile.name, "נועה");
     await call("/profile", { name: "בוט", face: "fox" }, { auth: true, origin: "https://other.test", status: 403 });
 
-    const host = await call("/create", { name: "נועה" }, { auth: true });
+    const host = await call("/create", { name: "שם חד פעמי", face: "cat" }, { auth: true });
     const route = `/rooms/${host.code}`;
     const act = (seat, type, fields, status = 200) => call(`${route}/action`, { type, ...fields }, { seat, status });
     await act(host, "start", {}, 409);
@@ -309,6 +314,8 @@ async function main() {
     await act(seats[1], "start", {}, 403);
     let lobby = await act(host, "start");
     assert.equal(lobby.phase, "topic");
+    assert.equal(lobby.players[0].name, "נועה");
+    assert.equal(lobby.players[0].face, "fox");
     const choosers = [];
     let firstFive = 0;
 
@@ -361,21 +368,83 @@ async function main() {
     assert.equal(new Set(choosers.slice(0, 8)).size, 8);
     assert.equal(lobby.phase, "over");
     assert.deepEqual(lobby.winners, [hostId]);
-    assert.equal((await call("/profile", undefined, { auth: true })).stats.wins, 1);
+    assert.deepEqual(lobby.reward, { xp: 60 });
+    assert.equal((await call(route)).reward, undefined, "the TV does not see account rewards");
     await Promise.all([call(route), call(route), call(route)]);
-    assert.equal((await call("/profile", undefined, { auth: true })).stats.played, 1);
-    assert.deepEqual((await call("/leaders?period=week")).leaders, [{ name: "נועה", face: "fox", wins: 1 }]);
-    assert.equal(Object.keys(JSON.parse(fs.readFileSync(filename, "utf8")).games).length, 1);
-    assert.equal((await fileStore(filename).stats("1234")).wins, 1);
+    const { profile: saved, stats } = await call("/profile", undefined, { auth: true });
+    assert.deepEqual(saved, { name: "נועה", face: "fox" });
+    assert.deepEqual(stats.byGame, { between: { played: 1, wins: 1 } });
+    assert.deepEqual(stats.progression, { xp: 100, level: 2, progress: 0, goal: 100 });
+    assert.deepEqual((await call("/leaders?period=week")).leaders, [{ name: "נועה", face: "fox", wins: 1, played: 1 }]);
+    const whoLeaders = (await call("/leaders?mode=who")).leaders;
+    assert.equal(whoLeaders.length, 1);
+    assert.equal(whoLeaders[0].wins, 1);
+    assert.equal(whoLeaders[0].played, 1);
+    assert.ok(["אורח 1", "אורח 2"].includes(whoLeaders[0].name));
+    assert.deepEqual((await call("/leaders?mode=grid")).leaders, []);
+    await call("/leaders?mode=unknown", undefined, { status: 400 });
+    assert.equal(Object.keys(JSON.parse(fs.readFileSync(filename, "utf8")).games).length, 2);
+    const legacy = JSON.parse(fs.readFileSync(filename, "utf8"));
+    delete Object.values(legacy.games)[0].mode;
+    fs.writeFileSync(filename, JSON.stringify(legacy));
+    assert.deepEqual((await fileStore(filename).stats("1234")).byGame, stats.byGame);
     assert.equal((await act(host, "again")).phase, "lobby");
     const logout = await api(new Request(`${url}/auth/logout`, { method: "POST", headers: { cookie } }));
     assert.match(logout.headers.get("set-cookie"), /Max-Age=0/);
     assert.equal(startDay("day", Date.parse("2026-11-14T22:30:00Z")), "2026-11-15");
     assert.equal(startDay("week", Date.parse("2026-11-14T21:30:00Z")), "2026-11-08");
-    console.log("Asimon rooms: Between scoring, Who Am I? card privacy and redeal, eight seats, mode switching, mock Google OAuth, profiles and standings passed.");
+    await testD1Store();
+    console.log("Asimon rooms: Between scoring, Who Am I? card privacy and redeal, eight seats, mode switching, mock Google OAuth, profiles, D1 store and standings passed.");
   } finally {
     global.fetch = realFetch;
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function testD1Store() {
+  const calls = [];
+  const d1 = d1Store({ accountId: "acc1", databaseId: "db1", apiToken: "tok1" }, async (target, init) => {
+    assert.equal(target, "https://api.cloudflare.com/client/v4/accounts/acc1/d1/database/db1/query");
+    assert.equal(init.headers.authorization, "Bearer tok1");
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    let results = [];
+    if (body.sql.includes("FROM between_profiles WHERE id = ?")) results = [{ id: "u1", name: "נועה", face: "fox" }];
+    else if (body.sql.includes("GROUP BY day, mode")) results = [{ day: "2026-12-05", mode: "between", played: 1, wins: 1 }];
+    else if (body.sql.includes("ORDER BY ended DESC")) results = [{ score: 12, won: 1, day: "2026-12-05", mode: "between" }];
+    else if (body.sql.includes("JOIN between_profiles p")) results = [{ name: "נועה", face: "fox", played: 1, wins: 1 }];
+    return new Response(JSON.stringify({ success: true, result: [{ results }] }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  });
+  await d1.saveProfile({ id: "u1", name: "נועה", face: "fox" });
+  assert.deepEqual(await d1.profile("u1"), { id: "u1", name: "נועה", face: "fox" });
+  await d1.game("g1", Date.parse("2026-12-05T10:00:00Z"), [{ user: "u1", score: 12, won: true }], "between");
+  const stats = await d1.stats("u1", Date.parse("2026-12-05T10:00:00Z"));
+  assert.deepEqual(stats.byGame, { between: { played: 1, wins: 1 } });
+  assert.equal(stats.recent[0].won, true);
+  assert.deepEqual(await d1.leaders("week", Date.parse("2026-12-05T10:00:00Z")), [{ name: "נועה", face: "fox", played: 1, wins: 1 }]);
+  assert.ok(calls[0].sql.includes("CREATE TABLE IF NOT EXISTS between_profiles"));
+  assert.ok(calls.some(c => c.sql.includes("INSERT OR IGNORE INTO between_results")));
+
+  const guestTmp = fs.mkdtempSync(path.join(os.tmpdir(), "asimon-guest-"));
+  try {
+    const guestStore = fileStore(path.join(guestTmp, "between.json"));
+    const guestApi = createApi({ SESSION_SECRET: "test-only-key-at-least-thirty-two-characters" }, guestStore, memoryRooms(guestStore, () => true));
+    const created = await guestApi(new Request("https://asimon.test/api/between/create", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "אורח", face: "owl" })
+    }));
+    assert.equal(created.status, 200);
+    const guestCookie = created.headers.get("set-cookie").split(";")[0];
+    assert.match(guestCookie, /^asimon_between_guest=/);
+    const { profile, stats: guestStats } = await (await guestApi(new Request("https://asimon.test/api/between/profile", {
+      headers: { cookie: guestCookie }
+    }))).json();
+    assert.deepEqual(profile, { name: "אורח", face: "owl" });
+    assert.equal(guestStats.played, 0);
+  } finally {
+    fs.rmSync(guestTmp, { recursive: true, force: true });
   }
 }
 

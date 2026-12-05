@@ -13,6 +13,9 @@ The table below covers the classic word game.
 | Solo play, two-player quick matching and up to eight players in invitation rooms across all four games | `game/between-api.js` | `duel.test.js` |
 | Hundreds of questions and distinct multiple-choice sets, selected without repeating a prompt in a match | `game/duel-facts.js`, `game/duel-more-questions.js` | `duel.test.js` |
 | Player-only question state, timed answers and disconnect handling | `game/duel.js`, `game/between-api.js` | `duel.test.js` |
+| Google profiles with a saved nickname, character, history, win rate and stats per game | `game/between-api.js`, `game/between-store.js`, `public/between.js` | `between.test.js`, `duel.test.js` |
+| XP, levels and automatically awarded daily and weekly challenges from completed multiplayer games | `game/progression.js`, `game/between-api.js` | `duel.test.js` |
+| Daily and weekly standings by game and across all four | `game/between-store.js`, `public/between.js` | `between.test.js`, `duel.test.js` |
 
 Everything the game currently does, where it is written, and what holds it up.
 If a feature is not on this list it does not exist yet — and if you add one, it
@@ -147,8 +150,8 @@ belongs here in the same commit.
 
 Written down so a session does not have to rediscover that they are absent.
 
-- No accounts, no persistence, no database. A room is gone 90 minutes after the
-  last tap and that is deliberate.
+- The classic word game has temporary rooms. A room is gone 90 minutes after
+  the last tap.
 - No spectator chat, no reactions, no emoji.
 - No sound on the screen in the room until somebody asks for it — the game's
   sounds are the phone's; the screen has only the ambience of its place, off

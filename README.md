@@ -350,8 +350,8 @@ you restart it.
   the public URL on a host and the Wi-Fi address at home.
 - Guards: 8 players a room, 400 rooms, 20 new rooms per address per 10
   minutes, 64 KB per request.
-- No accounts and no personal data — a room is a four-letter code, a first
-  name and a chosen face, all of it gone when the room expires.
+- Classic word game rooms are temporary and use a four-letter code, a first
+  name and a chosen face.
 ## Between / בין לבין
 
 The original word game and Between share the same server. To play Between, open
@@ -362,3 +362,7 @@ Between supports 2–8 phones, ten questions, rotating topic selection, and thre
 private range choices worth 3, 2 or 1 point on a hit. A topic chooser earns one
 extra point when they tie or lead the round's positive base score. See
 [the Between spec](docs/spec/between.md) for the rules and Render configuration.
+
+The four trivia games in `/games` share a Google profile with an editable
+nickname and character. Multiplayer results contribute to stats, levels,
+challenges and daily and weekly leaderboards.

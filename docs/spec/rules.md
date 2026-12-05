@@ -427,4 +427,21 @@ Invitation rooms keep the spoken yes/no format.
 
 **Between** solo play keeps ten rounds, with no topic-chooser bonus and a
 score at the end. Quick play uses standard Between rules for the two matched
-players.
+players and a tied score is a draw.
+
+### Trivia progression
+
+A completed multiplayer result is worth 20 XP. Each winner earns another 40
+XP, including everyone on a winning team and players who share a win. A draw
+earns 20 XP. Solo play and wins awarded when someone leaves or disconnects
+before the result is decided are outside progression. In spoken Who Am I?,
+each fully played round counts as one game and the fastest successful guess
+counts as its win.
+
+Players start at level 1 and advance a level for each 100 XP. Three completed
+games in a day add 30 XP, the first win of the day adds 40 XP, and playing two
+different games in a week adds 60 XP. Each challenge awards its points once per
+period. Calendar days and the Sunday start of the week follow Israel time.
+
+The daily and weekly leaderboards rank players by wins, across all four
+trivia games or within a selected game. Equal totals share a rank.

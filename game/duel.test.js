@@ -1,8 +1,12 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { randomBytes } = require("node:crypto");
+const { createHmac, randomBytes } = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { createApi, memoryRooms } = require("./between-api");
+const { fileStore } = require("./between-store");
 const { categories, confidence } = require("./duel-questions");
 const { questions } = require("./between-questions");
 const identities = require("./who-cards");
@@ -38,28 +42,38 @@ function validateQuestionBanks() {
 
 async function main() {
   validateQuestionBanks();
-  let now = Date.now();
+  let now = Date.parse("2026-11-14T20:00:00Z");
   const originalNow = Date.now;
   Date.now = () => now;
 
   let bankLoads = 0;
-  const store = {
-    bank: () => { bankLoads++; return questions; },
-    game: () => assert.fail("Duel scores should not enter the Between leaderboard")
-  };
-  const api = createApi({}, store, memoryRooms(store, () => true, 100));
-  async function request(path, { body, seat, status = 200 } = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "asimon-duels-"));
+  const store = fileStore(path.join(tmp, "progress.json"));
+  store.bank = () => { bankLoads++; return questions; };
+  const secret = "test-only-key-at-least-thirty-two-characters";
+  const api = createApi({
+    GOOGLE_CLIENT_ID: "test-client", GOOGLE_CLIENT_SECRET: "test-secret", SESSION_SECRET: secret
+  }, store, memoryRooms(store, () => true, 100));
+  function cookie(user) {
+    const payload = Buffer.from(JSON.stringify({ user, exp: now + 60_000 })).toString("base64url");
+    const signature = createHmac("sha256", secret).update(payload).digest("base64url");
+    return `asimon_between=${payload}.${signature}`;
+  }
+  async function request(path, { body, seat, user, status = 200 } = {}) {
     const response = await api(new Request("http://localhost/api/between" + path, {
       method: body ? "POST" : "GET", body: body && JSON.stringify(body),
-      headers: seat ? { authorization: "Bearer " + seat.token } : {}
+      headers: {
+        ...(seat ? { authorization: "Bearer " + seat.token } : {}),
+        ...(user ? { cookie: cookie(user) } : {})
+      }
     }));
     const data = await response.json();
     assert.equal(response.status, status, JSON.stringify(data));
     return data;
   }
 
-  const create = (mode, format, options = {}) => request("/create", {
-    body: { mode, format, requestId: randomBytes(16).toString("hex"), ...options }
+  const create = (mode, format, options = {}, user) => request("/create", {
+    body: { mode, format, requestId: randomBytes(16).toString("hex"), ...options }, user
   });
   const view = seat => request("/rooms/" + seat.code, { seat });
   const act = (seat, body, status) => request("/rooms/" + seat.code + "/action", { seat, body, status });
@@ -76,9 +90,11 @@ async function main() {
   };
 
   try {
+    await store.saveProfile({ id: "1", name: "דנה", face: "cat" });
+    await store.saveProfile({ id: "2", name: "רות", face: "owl" });
     const requestId = randomBytes(16).toString("hex");
-    const waitingGrid = await create("grid", "quick", { requestId, name: "דנה" });
-    assert.deepEqual(await create("grid", "quick", { requestId }), waitingGrid, "create retry preserves the seat");
+    const waitingGrid = await create("grid", "quick", { requestId, name: "כינוי זמני" }, "1");
+    assert.deepEqual(await create("grid", "quick", { requestId }, "1"), waitingGrid, "create retry preserves the seat");
     assert.equal((await view(waitingGrid)).phase, "lobby");
     const waitingConfidence = await create("confidence", "quick");
     assert.notEqual(waitingGrid.code, waitingConfidence.code);
@@ -86,11 +102,12 @@ async function main() {
     await request("/join", { body: { code: waitingGrid.code }, status: 404 });
     await request("/rooms/" + waitingGrid.code, { status: 404 });
 
-    const [joinedGrid, nextGrid] = await Promise.all([
-      create("grid", "quick", { name: "דנה" }), create("grid", "quick")
+    const arrivals = await Promise.all([
+      create("grid", "quick", {}, "2"), create("grid", "quick", {}, "2")
     ]);
-    assert.equal(joinedGrid.code, waitingGrid.code);
-    assert.notEqual(nextGrid.code, joinedGrid.code, "one search is paired exactly once");
+    const joinedGrid = arrivals.find(seat => seat.code === waitingGrid.code);
+    const nextGrid = arrivals.find(seat => seat.code !== waitingGrid.code);
+    assert.ok(joinedGrid && nextGrid, "one search is paired exactly once");
     assert.equal((await view(joinedGrid)).phase, "duel-countdown");
     assert.equal((await view(nextGrid)).phase, "lobby");
     await act(nextGrid, { type: "leave" });
@@ -115,11 +132,16 @@ async function main() {
     assert.equal(state.phase, "duel-over");
     assert.equal(state.winner, (await view(first)).me);
     assert.deepEqual(state.line, [0, 1, 2]);
+    assert.deepEqual((await view(first)).reward, { xp: 60 });
+    assert.deepEqual((await view(second)).reward, { xp: 20 });
+    assert.deepEqual((await request("/profile", { user: "1" })).stats.byGame.grid, {
+      played: 1, wins: Number(first === waitingGrid)
+    });
 
     // The old confidence search timed out during the grid game.
     await request("/rooms/" + waitingConfidence.code, { seat: waitingConfidence, status: 404 });
-    const firstConfidence = await create("confidence", "quick");
-    const secondConfidence = await create("confidence", "quick");
+    const firstConfidence = await create("confidence", "quick", {}, "1");
+    const secondConfidence = await create("confidence", "quick", {}, "2");
     assert.equal(secondConfidence.code, firstConfidence.code);
     state = await advance(await view(firstConfidence), firstConfidence);
     let total = 0;
@@ -156,8 +178,12 @@ async function main() {
     assert.notEqual(state.winner, state.me, "leaving after the last answer preserves the winner");
     assert.ok(state.winner);
     assert.equal(state.reason, null);
+    assert.deepEqual(state.reward, { xp: 20 });
+    assert.deepEqual((await request("/leaders?mode=confidence")).leaders, [
+      { name: "דנה", face: "cat", played: 1, wins: 1 }
+    ], "the departing winner's completed game is saved");
 
-    const invite = await create("confidence", "invite");
+    const invite = await create("confidence", "invite", {}, "1");
     await act(invite, { type: "start" }, 409);
     const friend = await request("/join", { body: { code: invite.code } });
     await act(friend, { type: "start" }, 403);
@@ -167,6 +193,7 @@ async function main() {
     state = await view(invite);
     assert.equal(state.winner, state.me);
     assert.equal(state.reason, "left");
+    assert.equal(state.reward, undefined);
 
     const aged = await create("grid", "quick");
     const rival = await create("grid", "quick");
@@ -176,7 +203,7 @@ async function main() {
     assert.equal(state.reason, "offline");
     assert.equal(state.winner, state.me);
 
-    const solo = await create("confidence", "solo");
+    const solo = await create("confidence", "solo", {}, "1");
     state = await advance(await view(solo), solo);
     for (let round = 1; round <= 7; round++) {
       const reveal = await act(solo, { type: "confidence-answer", round, picks: correct(state.question) });
@@ -186,6 +213,7 @@ async function main() {
     assert.equal(state.phase, "duel-over");
     assert.equal(state.players.length, 1);
     assert.ok(state.players[0].score >= 14);
+    assert.equal(state.reward, undefined);
     assert.equal((await act(solo, { type: "again" })).phase, "duel-countdown");
 
     const botGame = await create("grid", "solo");
@@ -286,9 +314,63 @@ async function main() {
     assert.deepEqual(state.winners, [state.me]);
     assert.equal(state.reason, "left");
 
-    console.log("Trivia: bank validation, matchmaking, solo modes, private answers, eight-player rooms and rotating teams passed.");
+    const drawA = await create("between", "quick", {}, "1");
+    const drawB = await create("between", "quick", {}, "2");
+    const drawHostId = (await view(drawA)).me;
+    state = await advance(await view(drawA), drawA);
+    for (let round = 1; round <= 10; round++) {
+      const chooser = state.chooser === drawHostId ? drawA : drawB;
+      const question = await act(chooser, { type: "topic", topic: state.choices[0].key });
+      const guess = { type: "guess", tier: 0, number: questions.find(item => item.prompt === question.question.prompt).answer };
+      await act(drawA, guess);
+      const reveal = await act(drawB, guess);
+      assert.equal(reveal.phase, "reveal");
+      state = await act(drawA, { type: "next" });
+    }
+    assert.equal(state.phase, "over");
+    assert.deepEqual(state.winners, []);
+    assert.deepEqual(state.reward, { xp: 20 });
+    assert.deepEqual((await request("/leaders?mode=between")).leaders, []);
+
+    const spoken = await create("who", "invite", {}, "1");
+    const witness = await request("/join", { body: { code: spoken.code, name: "אורח" } });
+    const hostId = (await view(spoken)).me;
+    state = await act(spoken, { type: "start" });
+    for (let round = 1; round <= 2; round++) {
+      if (round === 2) state = await act(spoken, { type: "who-next", round: 1 });
+      for (let turn = 1; turn <= 2; turn++) {
+        const actor = state.turn.id === hostId ? spoken : witness;
+        const judge = actor === spoken ? witness : spoken;
+        const fields = { round, turn };
+        if (state.phase === "who-ready") await act(actor, { ...fields, type: "who-start" });
+        now += actor === spoken ? 2_000 : 4_000;
+        await act(judge, { ...fields, type: "who-solved" });
+        state = await act(judge, { ...fields, type: "who-continue" });
+      }
+      assert.equal(state.phase, "who-reveal");
+      assert.deepEqual((await view(spoken)).reward, { xp: 60 });
+    }
+
+    const { stats } = await request("/profile", { user: "1" });
+    assert.equal(stats.played, 5, "repeated views, solo play and forfeits never inflate totals");
+    assert.deepEqual(stats.byGame.between, { played: 1, wins: 0 });
+    assert.deepEqual(stats.byGame.who, { played: 2, wins: 2 });
+    assert.deepEqual(stats.recent.slice(0, 2).map(row => row.score), [3, 3], "spoken rounds record individual scores");
+    assert.deepEqual(stats.challenges.map(({ progress }) => progress), [3, 1, 2]);
+    assert.equal(stats.progression.xp, 5 * 20 + stats.wins * 40 + 30 + 40 + 60);
+    assert.equal((await request("/leaders?mode=all&period=week")).leaders[0].wins, stats.wins);
+
+    now = Date.parse("2026-11-14T22:30:00Z");
+    assert.deepEqual((await request("/leaders?mode=all")).leaders, []);
+    assert.deepEqual((await request("/leaders?mode=who&period=week")).leaders, []);
+    const { stats: nextWeek } = await request("/profile", { user: "1" });
+    assert.deepEqual(nextWeek.challenges.map(({ progress }) => progress), [0, 0, 0]);
+    assert.deepEqual(nextWeek.progression, stats.progression, "earned XP survives a reset");
+
+    console.log("Trivia: matchmaking, play modes, private answers, rotating teams and online progression passed.");
   } finally {
     Date.now = originalNow;
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 

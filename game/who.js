@@ -59,7 +59,7 @@ function finishTurn(room, now, solved) {
   room.phase = "who-turn-result";
 }
 
-function nextTurn(room) {
+function nextTurn(room, now) {
   const { order, results } = room.who;
   const index = order.findIndex((seat, i) => i > room.who.index && room.players.some(player => player.id === seat.id));
   room.deadline = null;
@@ -79,6 +79,7 @@ function nextTurn(room) {
     return { ...turn, place, points };
   });
   room.phase = "who-reveal";
+  room.finishedAt = now;
 }
 
 function view(room, player) {

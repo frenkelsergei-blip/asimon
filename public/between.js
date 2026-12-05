@@ -29,13 +29,14 @@
   let duelRequest = null;
   const picks = new Set();
   let draft = { name: "", face: "", guess: "", tier: null, topic: "" };
-  let guest = false;
   let busy = false;
   let error = query.get("auth") === "failed" ? "לא הצלחנו להתחבר עם Google. אפשר לנסות שוב." : "";
   let polling = false;
   let epoch = 0;
   let period = "day";
+  let leaderMode = selectedGame || landing;
   let data = null;
+  let dataRequest = 0;
   let clockOffset = 0;
   let replayKey = "";
   let version = "";
@@ -74,6 +75,7 @@
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   const numberHTML = value => `<bdi dir="ltr">${esc(value)}</bdi>`;
+  const matchCount = count => `${count} ${count === 1 ? "משחק" : "משחקים"}`;
   const token = (className = "") => `<img class="token ${className}" src="/between-token.png" alt="" aria-hidden="true">`;
   const photo = (id, size = 60) => faceSvg(id, size);
   const mark = () => `<span class="brand" role="img" aria-label="אסימון"><img src="/between-logo.png" alt=""><img class="light-brand" src="/between-logo-light.png" alt=""></span>`;
@@ -96,8 +98,9 @@
   }
 
   function googleURL() {
-    if (screen === "join" && roomCode.length === 4) return `/api/between/auth/google?room=${roomCode}`;
-    return landing === "games" ? "/api/between/auth/google?from=games" : "/api/between/auth/google";
+    const params = new URLSearchParams({ from: landing });
+    if (screen === "join" && roomCode.length === 4) params.set("room", roomCode);
+    return `/api/between/auth/google?${params}`;
   }
 
   function googleButton() {
@@ -105,6 +108,17 @@
     return session.google
       ? `<a class="button light google" href="${googleURL()}">${label}</a>`
       : button("google-unavailable", label, "light google");
+  }
+
+  function accountButton() {
+    const profile = session.profile;
+    return profile ? `<button type="button" id="profile" class="button light player-account" aria-label="הפרופיל שלי">
+      ${photo(profile.face, 24)}<bdi>${esc(profile.name)}</bdi></button>` : googleButton();
+  }
+
+  function onlineNav() {
+    return `<nav class="online-nav" aria-label="פרופיל ודירוג">
+      <div class="account">${accountButton()}</div>${button("leaders", "טבלת מובילים", "plain")}</nav>`;
   }
 
   function homeIntro(title, titleArt, heroArt, tagline) {
@@ -120,22 +134,15 @@
   function home() {
     if (landing === "games") return gamesHome();
     if (duelModes.includes(landing)) return duelHome(landing);
-    if (landing === "who") return withHeader(`${homeIntro("מי אני?", "/who-title.webp", "/who-home-hero.webp", "דקה לנחש מי אתם.")}
-    <nav class="links"><button type="button" id="rules" class="text">איך משחקים?</button><a href="/games">כל המשחקים</a></nav>`,
-    { header: "plain-head", layout: "home-screen" });
-    const account = session.profile
-      ? `<div class="account row">${photo(session.profile.face, 31)}<button type="button" id="profile" class="text">${esc(session.profile.name)} · הפרופיל שלי</button></div>`
-      : `<div class="account">${googleButton()}${button("guest", "המשך כאורח", "plain")}</div>`;
-    return withHeader(`${homeIntro("בין לבין", "/between-title.png", "/between-hero.png", "מנחשים מספר. בוחרים טווח.")}
-    ${account}<nav class="links"><button type="button" id="leaders" class="text">טבלת המובילים</button>
+    const intro = landing === "who"
+      ? homeIntro("מי אני?", "/who-title.webp", "/who-home-hero.webp", "דקה לנחש מי אתם.")
+      : homeIntro("בין לבין", "/between-title.png", "/between-hero.png", "מנחשים מספר. בוחרים טווח.");
+    return withHeader(`${intro}${onlineNav()}<nav class="links">
       <button type="button" id="rules" class="text">איך משחקים?</button><a href="/games">כל המשחקים</a></nav>`,
     { header: "plain-head", layout: "home-screen" });
   }
 
   function gamesHome() {
-    const account = session.profile
-      ? button("profile", esc(session.profile.name), "light")
-      : googleButton();
     return withHeader(`<h1 class="games-heading"><img src="/asimon-game-picker-title.webp" alt="מה משחקים?"></h1>
       <div class="games-carousel">
       <div class="games-list" role="group" aria-label="בחירת משחק">
@@ -158,7 +165,8 @@
         </div>
         <div class="games-utilities">
           ${button("join", "הצטרפות בקוד", "plain")}
-          <div class="account">${account}</div>
+          ${button("leaders", "טבלת מובילים", "plain")}
+          <div class="account">${accountButton()}</div>
         </div>
       </div>`,
       { header: "plain-head", layout: "games-screen" });
@@ -181,16 +189,18 @@
 
   function joinForm() {
     const create = screen === "create";
-    const account = guest || landing === "who" ? null : session.profile;
+    const account = session.profile;
     return withHeader(`<form id="seat-form">
       <h1>${create ? "פותחים חדר" : "מצטרפים לחדר"}</h1>
       ${create ? "" : codeInput()}
+      ${account ? `<div class="card seat-account">${photo(account.face, 40)}
+        <span>משחקים בתור <strong><bdi>${esc(account.name)}</bdi></strong></span></div>` : `
       <label for="nickname">איך קוראים לכם?</label>
       <input id="nickname" maxlength="18" value="${esc(draft.name)}" placeholder="כינוי אקראי" autocomplete="nickname">
       <p class="field-label" id="face-picker-label">בחרו דמות</p>${facePicker(draft.face)}
-      ${account ? `<p class="form-hint">משחקים בתור ${esc(account.name)}</p>` : '<p class="form-hint">אפשר להשאיר את הכינוי והדמות להגרלה.</p>'}
+      <p class="form-hint">אפשר להשאיר את הכינוי והדמות להגרלה.</p>`}
       <button type="submit" class="button" ${busy ? "disabled" : ""}>${create ? "פותחים" : "מצטרפים"}</button>
-    </form>${account || landing !== "between" ? "" : `<div class="account">${googleButton()}</div>`}`, { back: true });
+    </form>${account ? "" : `<div class="account">${googleButton()}</div>`}`, { back: true });
   }
 
   function joinURL(code, mode) { return `${session.shareOrigin}/${mode}?room=${code}`; }
@@ -278,7 +288,7 @@
   function whoScreen(state) {
     const isHost = state.host === state.me;
     if (state.phase === "who-reveal") return withHeader(`<p class="pill">סיבוב ${numberHTML(state.round)}</p>${whoWinner(state)}
-      ${whoPlacements(state)}<section class="score-section"><h2>ניקוד מצטבר</h2>${standings(state)}</section>`,
+      ${whoPlacements(state)}${matchReward(state)}<section class="score-section"><h2>ניקוד מצטבר</h2>${standings(state)}</section>`,
       { theme: "yellow", header: "plain-head", layout: "who-screen", footer: isHost
         ? `${button("who-next", "מחלקים קלפים חדשים")}${button("who-lobby", "חזרה ללובי", "light")}`
         : `<p class="form-hint">מחכים לחלוקה הבאה</p>${button("leave", "יציאה מהחדר", "plain")}` });
@@ -474,10 +484,10 @@
       ${winners.length ? `<div class="winner-card ${single ? "single" : "shared card"}">
         ${winners.slice(0, 5).map(celebratingFace).join("")}${token("drop-token")}${confetti()}
         <strong>${single ? esc(winners[0].name) : `${winners[0].score} נק׳`}</strong></div>` : ""}
-      <section class="score-section"><h2>טבלת סיום</h2>${standings(state)}</section>`,
+      ${matchReward(state)}<section class="score-section"><h2>טבלת סיום</h2>${standings(state)}</section>`,
       { theme: "lilac", header: "plain-head", layout: "podium-screen", footer: `${state.format === "quick" ? button("search-again", "חיפוש יריב חדש")
         : state.me === state.host ? button("again", "משחק נוסף") : ""}
-        ${session.profile ? button("profile", "הפרופיל שלי", "light") : ""}${button("leave", "יציאה מהחדר", "plain")}` });
+        ${button("leave", "יציאה מהחדר", "plain")}` });
   }
 
   function rules() {
@@ -490,35 +500,84 @@
       <li>אחרי עשר שאלות, הניקוד המצטבר הגבוה ביותר מנצח.</li></ol>`, { back: true });
   }
 
+  function matchReward(state) {
+    if (!session.profile || state.format === "solo") return "";
+    if (state.reward) return `<div class="card match-reward"><b>${numberHTML(`+${state.reward.xp} XP`)}</b>
+      <button type="button" class="text" id="profile">להתקדמות שלי</button></div>`;
+    return state.reason ? '<p class="form-hint">המשחק הסתיים מוקדם ולא נכלל בדירוג.</p>' : "";
+  }
+
+  function loadingData(message) {
+    return error ? button("data-retry", "ניסיון נוסף", "light") : `<p role="status">${message}</p>`;
+  }
+
+  function challengeList(challenges) {
+    const titles = {
+      "daily-play": "להשלים 3 משחקים",
+      "daily-win": "לנצח במשחק אחד",
+      "weekly-variety": "לשחק בשני משחקים שונים"
+    };
+    return `<ul class="challenge-list">${challenges.map(challenge => {
+      const done = challenge.progress === challenge.goal;
+      return `<li class="card challenge" data-complete="${done}">
+        <div><small>${challenge.period === "day" ? "היום" : "השבוע"}</small>
+          <strong>${titles[challenge.id]}</strong></div>
+        <div class="challenge-reward"><b>${numberHTML(`+${challenge.xp} XP`)}</b>
+          <span>${done ? "✓ הושלם" : numberHTML(`${challenge.progress} / ${challenge.goal}`)}</span></div>
+        <progress aria-label="${titles[challenge.id]}" value="${challenge.progress}" max="${challenge.goal}"></progress>
+      </li>`;
+    }).join("")}</ul>`;
+  }
+
   function profile() {
-    if (!data) return withHeader('<h1>הפרופיל שלי</h1><p>רק רגע…</p>', { back: true });
+    if (!data) return withHeader(`<h1>הפרופיל שלי</h1>${loadingData("טוענים את הפרופיל…")}`, { back: true });
     const { profile: user, stats } = data;
+    const { xp, level, progress, goal } = stats.progression;
     const winRate = stats.played ? Math.round(stats.wins / stats.played * 100) : 0;
-    return withHeader(`<h1>הפרופיל שלי</h1><div class="profile-name">${photo(user.face, 100)}<strong>${esc(user.name)}</strong></div>
-      ${button("edit-profile", "עריכת פרופיל", "light")}
+    return withHeader(`<h1>הפרופיל שלי</h1>
+      <section class="profile-level card" aria-label="דרגה והתקדמות">
+        <div class="profile-name">${photo(user.face, 65)}<div><strong><bdi>${esc(user.name)}</bdi></strong>
+          <button type="button" id="edit-profile" class="text">עריכת פרופיל</button></div></div>
+        <div class="level-meta"><b>דרגה ${numberHTML(level)}</b><span>${numberHTML(`${xp} XP`)} בסך הכול</span></div>
+        <progress aria-label="התקדמות לדרגה הבאה" value="${progress}" max="${goal}"></progress>
+        <small>עוד ${numberHTML(`${goal - progress} XP`)} לדרגה ${numberHTML(level + 1)}</small>
+      </section>
       <dl class="stats card"><div><dt>משחקים</dt><dd>${stats.played}</dd></div><div><dt>ניצחונות</dt><dd>${stats.wins}</dd></div>
       <div><dt>אחוז ניצחון</dt><dd>${numberHTML(`${winRate}%`)}</dd></div></dl>
-      <h2>משחקים אחרונים</h2>${stats.recent.length ? `<ul class="history card">${stats.recent.map(row =>
-        `<li><span>${row.won ? "ניצחון" : "משחק הושלם"} <small>${numberHTML(row.day)}</small></span><b>${row.score} נק׳</b></li>`).join("")}</ul>`
-        : '<p class="empty">המשחק הראשון שיושלם יופיע כאן.</p>'}`,
-      { back: true, footer: button("logout", "התנתקות", "plain") });
+      <section class="profile-section"><h2>אתגרים</h2>${challengeList(stats.challenges)}</section>
+      <section class="profile-section"><h2>סטטיסטיקה לפי משחק</h2><ul class="game-stats card">${gameCovers.map(({ mode }) => {
+        const counts = stats.byGame[mode] || { played: 0, wins: 0 };
+        return `<li><strong>${gameNames[mode]}</strong><span>${counts.wins} ניצ׳ מתוך ${matchCount(counts.played)}</span></li>`;
+      }).join("")}</ul></section>
+      <section class="profile-section"><h2>משחקים אחרונים</h2>${stats.recent.length ? `<ul class="history card">${stats.recent.map(row =>
+        `<li><span><strong>${gameNames[row.mode]}</strong><small>${numberHTML(row.day)}</small></span>
+          <b>${row.won ? "ניצחון · " : ""}${numberHTML(row.score)} נק׳</b></li>`).join("")}</ul>`
+        : '<p class="empty">ההיסטוריה מתעדכנת כשמסיימים משחק מול אנשים.</p>'}</section>`,
+      { back: true, layout: "profile-screen", footer: button("logout", "התנתקות", "plain") });
   }
 
   function editProfile() {
     return withHeader(`<h1>עריכת פרופיל</h1><form id="profile-form">
       <label for="nickname">כינוי</label><input id="nickname" maxlength="18" value="${esc(draft.name)}" required>
-      <p class="field-label">דמות</p>${facePicker(draft.face)}
+      <p class="field-label" id="face-picker-label">דמות</p>${facePicker(draft.face)}
       <button class="button" type="submit">שמירה</button></form>`, { back: true });
   }
 
   function leaders() {
-    return withHeader(`<h1>טבלת המובילים</h1><div class="tabs card" aria-label="תקופת דירוג">
+    let rank = 0;
+    return withHeader(`<h1>טבלת המובילים</h1><div class="leader-filter">
+      <label for="leader-mode">משחק</label><select id="leader-mode">${["all", ...Object.keys(gameNames)].map(mode =>
+        `<option value="${mode}" ${leaderMode === mode ? "selected" : ""}>${gameNames[mode] || "כל המשחקים"}</option>`).join("")}</select>
+      </div><div class="tabs card" role="group" aria-label="תקופת דירוג">
       <button type="button" data-period="day" aria-pressed="${period === "day"}">היום</button>
       <button type="button" data-period="week" aria-pressed="${period === "week"}">השבוע</button></div>
-      ${data ? data.leaders.length ? `<ol class="standings card">${data.leaders.map((row, i) => `<li><b class="rank">${i + 1}</b>
-        ${photo(row.face, 43)}<strong>${esc(row.name)}</strong><span class="earned">${row.wins} ניצ׳</span></li>`).join("")}</ol>`
-        : '<p class="empty">הניצחונות הראשונים יופיעו כאן.</p>' : '<p>טוענים את הטבלה…</p>'}`,
-      { back: true, theme: "yellow" });
+      ${data ? data.leaders.length ? `<ol class="standings card leader-rows">${data.leaders.map((row, i) => {
+        if (row.wins !== data.leaders[i - 1]?.wins) rank = i + 1;
+        return `<li><b class="rank">${rank}</b>${photo(row.face, 38)}
+          <div class="leader-player"><strong><bdi>${esc(row.name)}</bdi></strong><small>${matchCount(row.played)}</small></div>
+          <span class="earned">${row.wins} ניצ׳</span></li>`;
+      }).join("")}</ol>` : '<p class="empty">הניצחונות הראשונים יופיעו כאן.</p>' : loadingData("טוענים את הטבלה…")}`,
+      { back: true, theme: "yellow", layout: "leaders-screen" });
   }
 
   function stage(state) {
@@ -573,7 +632,7 @@
       <p>${duelDescriptions[mode]}</p>
       ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
       ${button("create", "פתיחת חדר לחבר", "light")}${button("join", "הצטרפות בקוד", "plain")}
-      <a href="/games">כל המשחקים</a>`, { header: "plain-head", layout: "duel-screen" });
+      ${onlineNav()}<a href="/games">כל המשחקים</a>`, { header: "plain-head", layout: "duel-screen" });
   }
 
   function duelTrack(state) {
@@ -673,7 +732,7 @@
       const again = state.format === "solo" ? button("again", "משחק נוסף")
         : state.format === "quick" ? button("search-again", "חיפוש יריב חדש") : "";
       return withHeader(`${heading}<h2 class="duel-final">${summary}</h2>${reason ? `<p>${reason}</p>` : ""}
-        ${duelTrack(state)}${state.board ? duelBoard(state) : ""}${again}`, settings);
+        ${duelTrack(state)}${state.board ? duelBoard(state) : ""}${matchReward(state)}${again}`, settings);
     }
     const countdown = state.phase === "duel-countdown";
     return withHeader(`${heading}${duelTrack(state)}
@@ -685,6 +744,7 @@
   function render({ replay = false, resetScroll = false } = {}) {
     const active = document.activeElement;
     const focus = active?.id;
+    const periodFocus = active?.dataset.period;
     const duelFocus = ["cell", "grid-answer", "confidence-pick"].find(name => active?.hasAttribute(`data-${name}`));
     const openMenus = Array.from(app.querySelectorAll("details[open]"), menu => menu.className);
     const standingsOpen = !resetScroll && document.getElementById("game-standings-toggle")?.getAttribute("aria-expanded") === "true";
@@ -729,6 +789,8 @@
       input?.setSelectionRange(input.value.length, input.value.length);
     }
     if (!resetScroll && focus === "game-standings-toggle") document.getElementById(focus)?.focus({ preventScroll: true });
+    if (!resetScroll && focus === "leader-mode") document.getElementById(focus)?.focus({ preventScroll: true });
+    if (!resetScroll && periodFocus) app.querySelector(`[data-period="${periodFocus}"]`)?.focus({ preventScroll: true });
     if (!resetScroll && duelFocus) {
       app.querySelector(`[data-${duelFocus}="${active.getAttribute(`data-${duelFocus}`)}"]`)?.focus({ preventScroll: true });
     }
@@ -881,22 +943,23 @@
     screen = target;
     error = "";
     if (target === "create" || target === "join") {
-      const profile = guest || landing === "who" ? null : session.profile;
-      draft.name = profile?.name || "";
-      draft.face = profile?.face || "";
+      draft.name = "";
+      draft.face = "";
     }
     render({ replay: true, resetScroll: true });
   }
 
   async function openData(target) {
+    const requestId = ++dataRequest;
     data = null;
-    visit(target);
-    const request = target === "leaders" ? `/leaders?period=${period}` : "/profile";
+    if (screen !== target) visit(target);
+    else { error = ""; render(); }
+    const request = target === "leaders" ? `/leaders?period=${period}&mode=${leaderMode}` : "/profile";
     try {
       const result = await api(request);
-      if (screen === target && (target !== "leaders" || result.period === period)) { data = result; render(); }
+      if (screen === target && requestId === dataRequest) { data = result; render(); }
     } catch (problem) {
-      if (screen === target) { error = errors[problem.message] || "הטעינה לא הצליחה."; render(); }
+      if (screen === target && requestId === dataRequest) { error = errors[problem.message] || "הטעינה לא הצליחה."; render(); }
     }
   }
 
@@ -1012,17 +1075,18 @@
       period = button.dataset.period; await openData("leaders");
     } else if (id === "game-standings-toggle") {
       toggleGameStandings();
-    } else if (id === "guest") {
-      guest = true; visit(roomCode ? "join" : "create");
     } else if (["join", "create", "rules"].includes(id)) {
-      guest = false; visit(id);
+      visit(id);
     } else if (id === "google-unavailable") {
       error = "כניסה עם Google עדיין אינה מוגדרת בשרת הזה."; render();
     } else if (id === "back") {
       if (screen === "edit") await openData("profile");
       else { visit(seat ? "room" : "home"); }
     } else if (id === "leaders" || id === "profile") {
+      if (id === "leaders") leaderMode = selectedGame || landing;
       await openData(id);
+    } else if (id === "data-retry") {
+      await openData(screen);
     } else if (id === "edit-profile") {
       draft.name = data.profile.name; draft.face = data.profile.face; visit("edit");
     } else if (id === "logout") {
@@ -1048,6 +1112,12 @@
     } else if (["start", "next", "again", "leave"].includes(id)) {
       await action(id);
     }
+  });
+
+  app.addEventListener("change", event => {
+    if (event.target.id !== "leader-mode") return;
+    leaderMode = event.target.value;
+    void openData("leaders");
   });
 
   app.addEventListener("input", event => {
@@ -1090,8 +1160,7 @@
         const mode = landing === "games" ? selectedGame : landing;
         if (submittingPage === "create" && !mode) return visit("home");
         const acquired = await api(submittingPage === "create" ? "/create" : "/join", {
-          code: roomCode, name: draft.name, face: draft.face,
-          guest: guest || landing === "who", mode
+          code: roomCode, name: draft.name, face: draft.face, mode
         });
         keepSeat(acquired); roomCode = acquired.code; screen = "room";
         history.replaceState(null, "", path);
@@ -1110,9 +1179,6 @@
   render({ replay: true });
   api("/session").then(result => {
     session = { ...session, ...result };
-    if (!guest && landing !== "who" && result.profile && (screen === "join" || screen === "create")) {
-      draft.name ||= result.profile.name; draft.face ||= result.profile.face;
-    }
     render();
   }).catch(() => {});
   poll();

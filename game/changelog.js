@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.21.0", date:"2026-12-05", lines:[
+    { kind:"new",
+      en:"Sign in with Google to keep a profile across all four trivia games, earn levels and challenge rewards, and compete on daily and weekly leaderboards.",
+      he:"מתחברים עם Google כדי לשמור פרופיל בכל ארבעת משחקי הטריוויה, לעלות בדרגות, להשלים אתגרים ולהתחרות בטבלאות יומיות ושבועיות." }
+  ]},
+
   { v:"0.20.0", date:"2026-12-05", lines:[
     { kind:"new",
       en:"All four games now offer solo play, quick matching and invitation rooms for up to eight players.",

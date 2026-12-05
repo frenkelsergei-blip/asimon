@@ -43,7 +43,7 @@ function makeRoom(code, now, mode = "between", format = "invite") {
   return {
     code, mode, format, forfeit: null, finalWinners: null, gameId: randomUUID(), changedAt: now, phase: "lobby", host: null,
     players: [], order: [], chooser: null, round: 0, used: [], history: [],
-    choices: [], question: null, deadline: null, finalized: false
+    choices: [], question: null, deadline: null, finishedAt: null, finalized: false, matchEntries: null
   };
 }
 
@@ -58,14 +58,17 @@ function addPlayer(room, form, profile, now) {
   if (room.players.length >= (room.format === "invite" ? 8 : 2)) throw new GameError("room_full");
   if (profile && room.players.some(player => player.user === profile.id)) throw new GameError("already_joined");
   const nameTaken = name => room.players.some(player => player.name.toLowerCase() === name.toLowerCase());
-  let name = nickname(form.name) || (profile && profile.name);
+  let name = profile?.name || nickname(form.name);
   if (name && nameTaken(name)) {
-    if (room.format !== "quick") throw new GameError("name_taken");
-    name = `${Array.from(name).slice(0, 16).join("")} 2`;
+    if (!profile && room.format !== "quick") throw new GameError("name_taken");
+    const base = Array.from(name).slice(0, 16).join("");
+    let suffix = 2;
+    while (nameTaken(`${base} ${suffix}`)) suffix++;
+    name = `${base} ${suffix}`;
   }
   if (!name) name = shuffle(nicknames).find(guest => !nameTaken(guest));
   const free = faces.filter(face => !room.players.some(player => player.face === face));
-  const requested = form.face || (profile && profile.face);
+  const requested = profile?.face || form.face;
   const player = {
     id: randomBytes(7).toString("hex"), token: randomBytes(24).toString("base64url"),
     name, face: free.includes(requested) ? requested : free[randomInt(free.length)],
@@ -217,7 +220,8 @@ function winners(room) {
   if (room.forfeit) return [room.forfeit.winner];
   if (room.finalWinners) return room.finalWinners;
   const high = Math.max(0, ...room.players.map(player => player.score));
-  return high ? room.players.filter(player => player.score === high).map(player => player.id) : [];
+  const leaders = high ? room.players.filter(player => player.score === high).map(player => player.id) : [];
+  return room.format === "quick" && leaders.length > 1 ? [] : leaders;
 }
 
 function action(room, player, body, bank, now) {
@@ -248,7 +252,7 @@ function action(room, player, body, bank, now) {
     if (room.phase === "tighten" && room.players.length && room.players.every(candidate => !candidate.entry || candidate.entry.tier === 0 || candidate.entry.adjusted)) reveal(room, now);
     if (room.mode === "who" && room.phase !== "lobby") {
       if (room.players.length < 2) resetLobby(room, now);
-      else if (["who-ready", "who-active", "who-verify"].includes(room.phase) && who.current(room).id === player.id) who.nextTurn(room);
+      else if (["who-ready", "who-active", "who-verify"].includes(room.phase) && who.current(room).id === player.id) who.nextTurn(room, now);
     }
   } else if (body.type === "mode" && room.phase === "lobby") {
     if (!["between", "who"].includes(body.mode)) throw new GameError("mode_invalid", 400);
@@ -271,9 +275,13 @@ function action(room, player, body, bank, now) {
     else if (body.type === "who-solved" && !guessing && ["who-active", "who-verify"].includes(room.phase)) who.finishTurn(room, now, true);
     else if (body.type === "who-missed" && !guessing && room.phase === "who-verify") who.finishTurn(room, now, false);
     else if (body.type === "who-hint" && room.phase === "who-active" && guessing && now < room.deadline) who.useHint(room, player, shuffle);
-    else if (body.type === "who-continue" && room.phase === "who-turn-result") who.nextTurn(room);
+    else if (body.type === "who-continue" && room.phase === "who-turn-result") who.nextTurn(room, now);
     else throw new GameError("wrong_phase");
   } else if (body.type === "who-next" && room.phase === "who-reveal" && body.round === room.round) {
+    room.gameId = randomUUID();
+    room.finishedAt = null;
+    room.finalized = false;
+    room.matchEntries = null;
     who.deal(room, shuffle);
   } else if (body.type === "who-lobby" && room.phase === "who-reveal" && body.round === room.round) {
     resetLobby(room, now);

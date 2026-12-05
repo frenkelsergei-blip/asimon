@@ -3,8 +3,10 @@
 const { createHmac, createHash, randomBytes, timingSafeEqual } = require("node:crypto");
 
 const sessionName = "asimon_between";
+const guestName = "asimon_between_guest";
 const stateName = "asimon_between_oauth";
 const sessionSeconds = 7 * 86400;
+const guestSeconds = 365 * 86400;
 const stateSeconds = 600;
 
 function auth(env) {
@@ -17,7 +19,7 @@ function auth(env) {
   }
 
   function read(request, key) {
-    if (!enabled) return null;
+    if (!secret || secret.length < 32) return null;
     const raw = request.headers.get("cookie")?.split(/;\s*/).find(cookie => cookie.startsWith(`${key}=`));
     if (!raw || raw.length > 1600) return null;
     const [text, signature, extra] = raw.slice(key.length + 1).split(".");
@@ -50,7 +52,8 @@ function auth(env) {
     const params = new URL(request.url).searchParams;
     const code = params.get("room");
     const room = /^[A-Z0-9]{4}$/.test(code || "") ? code : "";
-    const fromGames = params.get("from") === "games";
+    const from = params.get("from");
+    const returnPage = ["games", "who", "grid", "confidence"].includes(from) ? from : "between";
     const state = randomBytes(24).toString("base64url");
     const verifier = randomBytes(32).toString("base64url");
     const challenge = createHash("sha256").update(verifier).digest("base64url");
@@ -60,13 +63,14 @@ function auth(env) {
       response_type: "code", scope: "openid", state,
       code_challenge: challenge, code_challenge_method: "S256"
     }).toString();
-    return redirect(url.href, [cookie(request, stateName, sign({ state, verifier, room, fromGames }, stateSeconds), stateSeconds)]);
+    return redirect(url.href, [cookie(request, stateName, sign({ state, verifier, room, returnPage }, stateSeconds), stateSeconds)]);
   }
 
   async function finish(request, register) {
     const url = new URL(request.url);
     const saved = read(request, stateName);
-    const returnTo = saved?.room ? `/between?room=${saved.room}` : saved?.fromGames ? "/games" : "/between";
+    const page = saved?.returnPage || (saved?.fromGames && !saved.room ? "games" : "between");
+    const returnTo = saved?.room ? `/${page}?room=${saved.room}` : `/${page}`;
     const cookies = [cookie(request, stateName, "", 0)];
     try {
       if (!saved || !url.searchParams.get("code") || saved.state !== url.searchParams.get("state")) throw new Error("oauth_state");
@@ -93,8 +97,32 @@ function auth(env) {
     }
   }
 
+  function readCookie(request, key) {
+    const raw = request.headers.get("cookie")?.split(/;\s*/).find(cookie => cookie.startsWith(`${key}=`));
+    return raw && raw.length <= 1600 ? raw.slice(key.length + 1) : null;
+  }
+
+  function guest(request) {
+    const raw = readCookie(request, guestName);
+    if (!raw) return null;
+    if (secret?.length >= 32) {
+      const parsed = read(request, guestName);
+      return typeof parsed?.guest === "string" && /^guest_[A-Za-z0-9_-]{12,32}$/.test(parsed.guest) ? parsed.guest : null;
+    }
+    return /^guest_[A-Za-z0-9_-]{12,32}$/.test(raw) ? raw : null;
+  }
+
+  function ensureGuest(request) {
+    const existing = guest(request);
+    if (existing) return { id: existing, setCookie: null };
+    const id = `guest_${randomBytes(12).toString("base64url")}`;
+    const value = secret?.length >= 32 ? sign({ guest: id }, guestSeconds) : id;
+    return { id, setCookie: cookie(request, guestName, value, guestSeconds) };
+  }
+
   return {
     enabled, user: request => read(request, sessionName)?.user || null,
+    guest, ensureGuest,
     start, finish, logout: request => cookie(request, sessionName, "", 0)
   };
 }

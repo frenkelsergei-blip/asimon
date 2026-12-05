@@ -29,9 +29,10 @@ the correct number and private ranges when the server reveals them.
 
 The existing `asimon` Docker web service on Render serves both modes. It uses a
 single instance because active rooms live in the process. Guests get a temporary
-room seat. A completed game contributes to statistics only for signed-in seats,
-and each signed-in player and game pair can be recorded only once. Daily and
-weekly wins use `Asia/Jerusalem`. The week starts on Sunday.
+room seat. All four games in `/games` share the same Google account, nickname,
+character and progression. The profile applies when finding an opponent,
+opening a room or accepting an invitation. A signed-in player can complete a
+game against guests and earn progress.
 
 | Variable | Purpose |
 | --- | --- |
@@ -48,7 +49,10 @@ identifier and stores the player's chosen nickname and character. The schema and
 question bank initialize on the first database-backed request. By default, local
 development stores accounts and results in `.data/between.json`; Google needs its
 OAuth configuration, and on Render also needs a configured persistent store.
+Existing results keep their scores and are classified as Between. They also
+contribute to progression.
 
 `game/between.test.js` exercises the ten-round flow, eight seats, the chooser
 bonus, public and private views, the Google callback with a mocked provider, and
-leaderboard deduplication.
+leaderboard deduplication. `game/duel.test.js` covers per-game stats, challenge
+rewards, completed spoken rounds and the weekly reset.

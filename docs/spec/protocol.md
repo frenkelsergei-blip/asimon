@@ -186,3 +186,19 @@ asker.
 | `GET /api/version` | `{version, build}` — what the phone polls |
 | `GET /api/changelog?lang=he` | the release list, already in that language, for **What's new** |
 | `GET /healthz` | version, build, uptime, open rooms |
+
+## Trivia accounts
+
+All paths below are relative to `/api/between`.
+
+| Request | Response |
+|---|---|
+| `GET /session` | Google sign-in availability and the signed-in nickname and character, if present |
+| `GET /profile` | The signed-in player's profile, totals, totals by game, recent results, level, XP and challenges |
+| `POST /profile` | Saves `{name, face}` to the current account and responds with its updated profile and stats |
+| `GET /leaders?period=day&mode=between` | Public list of up to 50 players with wins and completed games in the selected period |
+
+Leaderboard periods are `day` and `week`. The mode can be `between`, `who`,
+`grid`, `confidence` or `all`. The defaults are `day` and `between`. A completed
+room response can include `reward: {xp}` for its signed-in seat. That value
+is the award for the result itself. Challenge awards appear in the profile.

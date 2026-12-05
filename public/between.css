@@ -260,7 +260,8 @@ input { width: 100%; min-height: 49px; border: 2px solid var(--ink); border-radi
 .history li small { opacity: .75; margin-inline-start: 5px; }
 .rule-list { padding-inline-start: 21px; display: grid; gap: 12px; }
 .profile-name { display: flex; align-items: center; gap: 16px; }
-.profile-name strong { font: 900 1.95rem/1.1 var(--heading); overflow-wrap: anywhere; }
+.profile-name strong { display: block; font: 900 clamp(1.3rem, 6vw, 1.9rem)/1.1 var(--heading); overflow-wrap: anywhere; }
+.profile-name .text { color: var(--white); padding-inline: 0; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 3px; text-align: center; }
 .stats div + div { border-inline-start: 1px solid #0005; }
 .stats dd { margin: 4px 0 0; font: 900 clamp(1.4rem, 6vw, 2rem)/1.08 var(--heading); }
@@ -268,6 +269,53 @@ input { width: 100%; min-height: 49px; border: 2px solid var(--ink); border-radi
 .tabs button { border: 0; border-radius: 10px; background: transparent; min-height: 38px; font-weight: 900; }
 .tabs button[aria-pressed="true"] { background: var(--blue); color: white; }
 .rank { min-width: 24px; text-align: center; }
+.online-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.online-nav > .button { background: var(--paper); border: 1px solid var(--ink); }
+.online-nav .account > .button { width: 100%; justify-content: center; }
+.account .player-account { display: flex; gap: 6px; align-items: center; overflow: hidden; }
+.player-account bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat-account, .match-reward, .level-meta, .game-stats li {
+  display: flex; align-items: center; gap: 10px;
+}
+.seat-account, .match-reward { padding: 8px 12px; }
+.seat-account span { overflow-wrap: anywhere; }
+.match-reward { justify-content: space-between; background-color: var(--yellow); }
+.match-reward b { font: 900 1.15rem/1.2 var(--heading); }
+.profile-level { display: grid; gap: 8px; padding: 15px; color: var(--white); background-color: #173cb8; }
+.profile-level .profile-name { padding-bottom: 9px; }
+.level-meta { justify-content: space-between; flex-wrap: wrap; }
+.level-meta b { font: 900 1.08rem/1.2 var(--heading); }
+.profile-screen progress {
+  display: block; width: 100%; height: 10px; appearance: none;
+  border: 0; border-radius: 20px; overflow: hidden;
+  background-color: #17161c24; color: var(--blue); accent-color: var(--blue);
+}
+.profile-screen progress::-webkit-progress-bar { background-color: #17161c24; }
+.profile-screen progress::-webkit-progress-value { background: var(--blue); border-radius: 20px; }
+.profile-screen progress::-moz-progress-bar { background: var(--blue); border-radius: 20px; }
+.profile-level progress { height: 14px; background-color: #101f65; accent-color: var(--yellow); }
+.profile-level progress::-webkit-progress-bar { background-color: #101f65; }
+.profile-level progress::-webkit-progress-value { background: var(--yellow); }
+.profile-level progress::-moz-progress-bar { background: var(--yellow); }
+.profile-section { display: grid; gap: 10px; }
+.challenge-list, .game-stats { list-style: none; padding: 0; }
+.challenge-list { display: grid; gap: 10px; }
+.challenge { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 8px 12px 11px; }
+.challenge[data-complete="true"] { background-color: #d7efab; }
+.challenge small, .challenge strong, .challenge-reward span, .leader-player small, .profile-screen .history small { display: block; }
+.challenge progress { grid-column: 1 / -1; }
+.challenge-reward { text-align: end; font-size: .92rem; }
+.game-stats { padding: 3px 12px; }
+.game-stats li { min-height: 43px; justify-content: space-between; padding: 4px 0; }
+.game-stats li + li { border-top: 1px solid #17161c30; }
+.profile-screen .history small { margin-inline-start: 0; }
+.leader-filter { display: grid; gap: 5px; }
+.leader-filter select {
+  width: 100%; min-height: 46px; padding: 7px 10px; border: 2px solid var(--ink);
+  border-radius: 12px; background-color: var(--paper); color: var(--ink); font: inherit;
+}
+.leader-player { min-width: 0; }
+.leader-player small { font-size: .85rem; color: #413752; }
 
 body.theatre { background: #11142d; }
 .stage {
@@ -704,7 +752,7 @@ html:has(.games-screen), body:has(.games-screen) {
 }
 .games-utilities {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
   align-items: center;
   margin-top: 8px;
   border-top: 1px solid #17161c35;

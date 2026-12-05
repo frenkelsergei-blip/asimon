@@ -5,6 +5,12 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.21.0 — 2026-12-05
+
+### Added
+
+- Sign in with Google to keep a profile across all four trivia games, earn levels and challenge rewards, and compete on daily and weekly leaderboards.
+
 ## 0.20.0 — 2026-12-05
 
 ### Added
