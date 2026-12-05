@@ -10,6 +10,7 @@ const { fileStore } = require("./between-store");
 const { categories, confidence } = require("./duel-questions");
 const { questions } = require("./between-questions");
 const identities = require("./who-cards");
+const party = require("./party-content");
 
 function validateQuestionBanks() {
   const prompts = new Set();
@@ -287,6 +288,113 @@ async function main() {
     assert.equal((await view(whoB)).question.answers, undefined);
     const revealWho = await act(whoB, { type: "confidence-answer", round: 1, picks: [] });
     assert.equal(revealWho.results.find(row => row.id === lockedWho.me).points, 2);
+
+    const dates = new Map(Object.values(party.timeline).flat().map(([year, title]) => [title, year]));
+    assert.ok(dates.size >= 470);
+    for (const deck of Object.values(party.timeline)) {
+      assert.ok(deck.length >= 8);
+      assert.ok(deck.every(([year, title]) => Number.isInteger(year) && title.trim()));
+      assert.ok(new Set(deck.map(([year]) => year)).size >= 16);
+    }
+    const themes = Object.values(party.auction).flat();
+    assert.ok(themes.length >= 400);
+    assert.equal(new Set(themes).size, themes.length);
+
+    const historyHost = await create("timeline", "invite");
+    const historySeats = [historyHost];
+    for (let i = 0; i < 3; i++) historySeats.push(await request("/join", { body: { code: historyHost.code } }));
+    state = await advance(await act(historyHost, { type: "start" }), historyHost);
+    const events = state.question.events;
+    assert.equal(events.length, 4);
+    assert.ok(events.every(event => !Object.hasOwn(event, "year")));
+    const ordered = [...events].sort((a, b) => dates.get(a.title) - dates.get(b.title)).map(event => event.index);
+    const almost = [ordered[1], ordered[0], ordered[2], ordered[3]];
+    await act(historyHost, { type: "confidence-answer", round: 1, picks: [0, 1] }, 400);
+    await act(historyHost, { type: "confidence-answer", round: 1, picks: [0, 0, 1, 2] }, 400);
+    await act(historyHost, { type: "confidence-answer", round: 1, picks: ordered });
+    const rivalHistory = await view(historySeats[1]);
+    assert.equal(rivalHistory.entry, undefined);
+    assert.ok(rivalHistory.question.events.every(event => !Object.hasOwn(event, "year")));
+    await act(historySeats[1], { type: "confidence-answer", round: 1, picks: almost });
+    const beforeDeadline = await act(historySeats[2], { type: "confidence-answer", round: 1, picks: [...ordered].reverse() });
+    assert.equal(beforeDeadline.phase, "confidence-pick");
+    const timelineReveal = await advance(beforeDeadline, historyHost);
+    assert.equal(timelineReveal.phase, "confidence-reveal");
+    assert.deepEqual(timelineReveal.results.map(row => row.points), [6, 5, 0, 0]);
+    assert.ok(timelineReveal.question.events.every(event => dates.get(event.title) === event.year));
+
+    const seenEvents = new Set(events.map(event => event.title));
+    state = await advance(timelineReveal, historyHost);
+    for (let match = 0; match < 3; match++) {
+      const seenTopics = new Set(match === 0 ? [timelineReveal.question.topic] : []);
+      for (let round = match === 0 ? 2 : 1; round <= 7; round++) {
+        assert.ok(!seenTopics.has(state.question.topic));
+        seenTopics.add(state.question.topic);
+        for (const event of state.question.events) {
+          assert.ok(!seenEvents.has(event.title), "timeline reuses the remaining room deck");
+          seenEvents.add(event.title);
+        }
+        const reveal = await advance(state, historyHost);
+        assert.equal(new Set(reveal.question.events.map(event => event.year)).size, 4);
+        state = await advance(reveal, historyHost);
+      }
+      assert.equal(state.phase, "duel-over");
+      if (match < 2) state = await advance(await act(historyHost, { type: "again" }), historyHost);
+    }
+    assert.equal(seenEvents.size, 84);
+
+    await request("/create", { body: { mode: "auction", format: "quick" }, status: 400 });
+    const auctionHost = await create("auction", "invite");
+    const auctionSeats = [auctionHost];
+    for (let i = 0; i < 3; i++) auctionSeats.push(await request("/join", { body: { code: auctionHost.code } }));
+    const auctionPlayers = new Map();
+    for (const seat of auctionSeats) auctionPlayers.set((await view(seat)).me, seat);
+    state = await act(auctionHost, { type: "start" });
+    const opening = state.actor;
+    const usedThemes = new Set();
+    for (let round = 1; round <= 8; round++) {
+      assert.equal(state.phase, "auction-bidding");
+      assert.equal(state.round, round);
+      usedThemes.add(state.theme.prompt);
+      if (round === 2) assert.notEqual(state.actor, opening);
+      const bidder = auctionPlayers.get(state.actor);
+      const other = auctionSeats.find(seat => seat !== bidder);
+      await act(other, { type: "auction-bid", amount: 3, round }, 409);
+      await act(bidder, { type: "auction-bid", amount: 99, round }, 400);
+      const bid = await act(bidder, { type: "auction-bid", amount: 3, round });
+      const challenger = auctionPlayers.get(bid.actor);
+      const ready = round % 2 ? await act(challenger, { type: "auction-challenge", round }) : await advance(bid, bidder);
+      assert.equal(ready.phase, "auction-ready");
+      assert.equal(ready.speaker, bid.me);
+      const speaking = await act(bidder, { type: "auction-speak", round });
+      assert.equal(speaking.phase, "auction-speaking");
+      assert.equal(speaking.deadline - now, 20_000);
+      const judging = round % 2 ? await act(bidder, { type: "auction-finished", round }) : await advance(speaking, challenger);
+      assert.equal(judging.phase, "auction-judge");
+      await act(bidder, { type: "auction-judge", success: true, round }, 409);
+      const judged = await act(challenger, { type: "auction-judge", success: round % 2 === 1, round });
+      assert.equal(judged.result.winner, round % 2 ? ready.speaker : ready.challenger);
+      await act(challenger, { type: "auction-judge", success: true, round }, 409);
+      state = await act(auctionPlayers.get(judged.host), { type: "auction-next", round });
+    }
+    assert.equal(usedThemes.size, 8);
+    assert.equal(state.phase, "auction-over");
+    assert.equal(state.players.reduce((total, player) => total + player.score, 0), 8);
+
+    const hostAfterAuction = auctionPlayers.get(state.host);
+    for (let match = 0; match < 2; match++) {
+      state = await act(hostAfterAuction, { type: "again" });
+      const topicSet = new Set();
+      for (let round = 1; round <= 8; round++) {
+        assert.ok(!usedThemes.has(state.theme.prompt), "auction reuses the remaining room deck");
+        assert.ok(!topicSet.has(state.theme.topic));
+        usedThemes.add(state.theme.prompt);
+        topicSet.add(state.theme.topic);
+        await act(hostAfterAuction, { type: "auction-skip", round });
+        state = await act(hostAfterAuction, { type: "auction-next", round });
+      }
+    }
+    assert.equal(usedThemes.size, 24);
 
     assert.equal(bankLoads, 0, "other games never read the numeric bank");
     const betweenSolo = await create("between", "solo");

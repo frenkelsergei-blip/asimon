@@ -4,6 +4,7 @@ const { randomUUID, randomBytes, randomInt } = require("node:crypto");
 const { topics } = require("./between-questions");
 const who = require("./who");
 const duel = require("./duel");
+const auction = require("./auction");
 
 const faces = ["fox", "astro", "grandpa", "grandma", "boy", "girl", "hippy", "beard", "curly", "beanie", "robot", "cat", "owl", "frog", "panda"];
 const nicknames = ["שועל", "ינשוף", "ניצוץ", "כוכב", "צפרדע", "אסטרו", "גל", "ברק", "פנדה", "שביט"];
@@ -11,7 +12,7 @@ const points = [3, 2, 1];
 const roundCount = 10;
 const idleMs = 90 * 60 * 1000;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const modes = ["between", "who", ...duel.modes];
+const modes = ["between", "who", ...duel.modes, "auction"];
 
 class GameError extends Error {
   constructor(code, status = 409) {
@@ -204,6 +205,7 @@ function finishAgainstRival(room, player, reason, now) {
 }
 
 function advance(room, bank, now) {
+  if (room.mode === "auction") return auction.advance(room, now);
   if (duel.usesRoom(room)) return duel.advance(room, shuffle, now);
   if (!room.deadline || now < room.deadline) return false;
   if (room.phase === "between-start") offer(room, bank, now);
@@ -225,8 +227,9 @@ function winners(room) {
 }
 
 function action(room, player, body, bank, now) {
-  if (duel.usesRoom(room)) {
-    const error = duel.action(room, player, body, shuffle, now);
+  if (room.mode === "auction" || duel.usesRoom(room)) {
+    const game = room.mode === "auction" ? auction : duel;
+    const error = game.action(room, player, body, shuffle, now);
     if (error) throw new GameError(error, error === "host_only" ? 403 : error === "duel_invalid" ? 400 : 409);
     return;
   }
@@ -322,6 +325,7 @@ function view(room, player, now) {
       id: candidate.id, name: candidate.name, face: candidate.face, score: candidate.score, locked: !!candidate.entry
     }))
   };
+  if (room.mode === "auction") return auction.view(room, state, player);
   if (duel.usesRoom(room)) return duel.view(room, state, player, now);
   if (room.mode === "who") return { ...state, ...who.view(room, player) };
   if (room.phase === "topic") state.choices = room.choices.map(key => ({ key, name: topics[key] || "החדר שלנו" }));

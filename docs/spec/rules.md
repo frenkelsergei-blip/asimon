@@ -429,6 +429,26 @@ Invitation rooms keep the spoken yes/no format.
 score at the end. Quick play uses standard Between rules for the two matched
 players and a tied score is a draw.
 
+**Time Machine** deals four events of different years each round. Players
+have 35 seconds to lock their sequence from earliest to latest. Each of the
+six correctly ordered pairs earns one point. When everyone locks or time
+expires, the years and the round score are revealed. Unsubmitted lists earn
+zero. The game runs seven rounds, with solo play, quick matchmaking and
+invitation rooms for up to eight. Starting another game in the same room
+continues drawing from its remaining event cards.
+
+**Knowledge Auction** runs eight spoken rounds in an invitation room for
+two to eight people. The opening turn rotates. The opener offers at least
+two distinct answers to a theme. The next player can raise the count or
+challenge the leading bid. A turn timer can trigger the challenge. When
+the bidder or host starts the clock, the bidder has 20 seconds to answer
+aloud and can mark the answer complete early. Anyone listening can confirm
+the outcome, except the person who answered. Success earns the bidder a
+point; failure earns the challenger a point. The host advances the
+round. The room handles gameplay state; players use their own voice call
+if they are in different places. Another game in the same room keeps
+drawing from its remaining themes.
+
 ### Trivia progression
 
 A completed multiplayer result is worth 20 XP. Each winner earns another 40
