@@ -5,6 +5,13 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.21.0 — 2026-12-05
+
+### Added
+
+- Sort four events and score each correctly ordered pair in Time Machine.
+- Bid, challenge and answer aloud with up to eight players in Knowledge Auction.
+
 ## 0.20.0 — 2026-12-05
 
 ### Added

@@ -965,3 +965,39 @@ html:has(.games-screen), body:has(.games-screen) {
   .duel-track li { flex-wrap: wrap; }
   .duel-track li b { font-size: .85rem; }
 }
+
+.game-cover[data-game="timeline"], .duel-hero[data-game="timeline"] { background-color: #91c9ff; }
+.game-cover[data-game="auction"], .duel-hero[data-game="auction"] { background-color: #ffba4a; }
+.party-cover-art {
+  position: absolute; z-index: 2; bottom: 3%; left: 15%; width: 70%;
+  display: flex; justify-content: center; gap: 3px; transform: rotate(-8deg);
+}
+.party-cover-art i {
+  width: 33%; padding: 10% 0; border: 2px solid var(--ink); border-radius: 8px;
+  box-shadow: 0 3px 0 var(--ink); background: var(--paper); color: var(--ink);
+  text-align: center; font: 900 clamp(.64rem, 7cqw, 1.45rem)/1 var(--heading);
+}
+.party-cover-art i:nth-child(2) { background: var(--yellow); }
+.games-panel[data-room-only="true"] #duel-quick, .games-panel[data-room-only="true"] #duel-solo { display: none; }
+.games-panel[data-room-only="true"] #create {
+  grid-column: 1 / -1; background-color: var(--blue); color: var(--white); min-height: 46px;
+}
+.timeline-events { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.timeline-event {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+  min-height: 58px; padding: 6px; gap: 8px;
+}
+.timeline-event b { padding: 4px 6px; border-radius: 6px; background: var(--yellow); }
+.timeline-event.drop-target { outline: 3px dashed var(--blue); outline-offset: 1px; }
+.timeline-tools { display: flex; align-items: center; gap: 3px; }
+.timeline-tools button, .timeline-tools [data-timeline-drag] {
+  min-width: 33px; min-height: 40px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--ink); border-radius: 6px; background: var(--white); color: var(--ink);
+  font: 800 1.05rem/1 var(--body);
+}
+.timeline-tools [data-timeline-drag] { touch-action: none; cursor: grab; user-select: none; }
+.timeline-tools [data-timeline-drag]:active { cursor: grabbing; background: var(--yellow); }
+.auction-bids { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 7px; }
+.auction-bids .button { min-height: 46px; padding: 4px; }
+.auction-verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.auction-screen .duel-question p { text-align: center; }

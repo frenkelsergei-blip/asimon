@@ -10,8 +10,10 @@ The table below covers the classic word game.
 | Full-height mobile game picker with swipe and direct carousel controls | `public/between.js`, `public/between.css` | responsive browser check |
 | Three in a Row, a category board with a computer opponent in solo play | `game/duel.js`, `public/between.js` | `duel.test.js` |
 | How Sure Are You?, seven questions with multiple correct choices | `game/duel.js`, `game/duel-questions.js` | `duel.test.js` |
-| Solo play, two-player quick matching and up to eight players in invitation rooms across all four games | `game/between-api.js` | `duel.test.js` |
+| Solo play and two-player quick matching in supported games, and up to eight players in invitation rooms | `game/between-api.js` | `duel.test.js` |
 | Hundreds of questions and distinct multiple-choice sets, selected without repeating a prompt in a match | `game/duel-facts.js`, `game/duel-more-questions.js` | `duel.test.js` |
+| Time Machine, four events arranged by every player with points per chronological pair | `game/duel.js`, `game/party-content.js` | `duel.test.js` |
+| Knowledge Auction, spoken bids and answers with a shared clock and human adjudication | `game/auction.js`, `game/party-content.js` | `duel.test.js` |
 | Player-only question state, timed answers and disconnect handling | `game/duel.js`, `game/between-api.js` | `duel.test.js` |
 
 Everything the game currently does, where it is written, and what holds it up.

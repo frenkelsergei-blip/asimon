@@ -4,19 +4,24 @@
   const app = document.getElementById("between");
   const path = location.pathname.replace(/\/$/, "");
   const tv = path.endsWith("/tv");
-  const duelModes = ["grid", "confidence"];
+  const duelModes = ["grid", "confidence", "timeline"];
   const directGame = path.slice(1);
-  const landing = ["games", "who", ...duelModes].includes(directGame) ? directGame : "between";
-  const gameNames = { between: "בין לבין", who: "מי אני?", grid: "שלוש בשורה", confidence: "כמה אתם בטוחים?" };
+  const landing = ["games", "who", "auction", ...duelModes].includes(directGame) ? directGame : "between";
+  const gameNames = { between: "בין לבין", who: "מי אני?", grid: "שלוש בשורה", confidence: "כמה אתם בטוחים?",
+    timeline: "מכונת הזמן", auction: "מכרז ידע" };
   const duelDescriptions = {
     grid: "בוחרים משבצת ועונים על שאלה. שלושה סימנים ברצף מנצחים.",
-    confidence: "מסמנים את התשובות שנראות נכונות. כל פגיעה שווה נקודה, כל טעות מורידה נקודה."
+    confidence: "מסמנים את התשובות שנראות נכונות. כל פגיעה שווה נקודה, כל טעות מורידה נקודה.",
+    timeline: "מסדרים ארבעה אירועים מהישן לחדש. כל זוג בסדר הנכון שווה נקודה.",
+    auction: "מעלים את ההצעה, קוראים תיגר ועונים בקול. פתחו חדר כשכולם יכולים לשמוע זה את זה."
   };
   const gameCovers = [
     { mode: "between", title: "/asimon-between-cover-title.webp", art: "/asimon-between-cover-art.webp" },
     { mode: "who", title: "/asimon-who-cover-title.webp", art: "/asimon-who-cover-art.webp" },
     { mode: "grid" },
-    { mode: "confidence" }
+    { mode: "confidence" },
+    { mode: "timeline" },
+    { mode: "auction" }
   ];
   const query = new URLSearchParams(location.search);
   const codeOf = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
@@ -28,6 +33,8 @@
   let selectedGame = landing === "games" ? gameCovers[0].mode : "";
   let duelRequest = null;
   const picks = new Set();
+  let timelineOrder = [];
+  let timelineDrag = null;
   let draft = { name: "", face: "", guess: "", tier: null, topic: "" };
   let guest = false;
   let busy = false;
@@ -119,7 +126,7 @@
 
   function home() {
     if (landing === "games") return gamesHome();
-    if (duelModes.includes(landing)) return duelHome(landing);
+    if (duelModes.includes(landing) || landing === "auction") return duelHome(landing);
     if (landing === "who") return withHeader(`${homeIntro("מי אני?", "/who-title.webp", "/who-home-hero.webp", "דקה לנחש מי אתם.")}
     <nav class="links"><button type="button" id="rules" class="text">איך משחקים?</button><a href="/games">כל המשחקים</a></nav>`,
     { header: "plain-head", layout: "home-screen" });
@@ -150,7 +157,7 @@
         ${gameCovers.map(({ mode }) => `<button type="button" data-game-page="${mode}" aria-label="${gameNames[mode]}"
           aria-current="${mode === selectedGame}"></button>`).join("")}
       </div>
-      <div class="games-panel">
+      <div class="games-panel" data-room-only="${selectedGame === "auction"}">
         <div class="games-actions">
           ${button("duel-quick", "חיפוש יריב")}
           ${button("duel-solo", "משחק לבד", "light")}
@@ -217,10 +224,11 @@
     return withHeader(`<div class="lobby-title">${inkRays()}<h1 class="title-tag">החדר של ${esc(host?.name)}</h1>${inkRays()}</div>
       ${joinTicket(state)}<p class="pill">${state.players.length === 1 ? "שחקן אחד בחדר" : `${state.players.length} שחקנים בחדר`}</p>${roster(state)}
       <p class="pill">המשחק בחדר · ${gameNames[state.mode]}</p>
+      ${state.mode === "auction" ? '<p class="form-hint">משחקים בעל פה באותו מקום או בשיחה שבה כולם שומעים זה את זה.</p>' : ""}
       ${state.mode === "grid" && state.players.length > 2 ? '<p class="form-hint">המשחק יחלק אתכם לשתי קבוצות. בכל תור שחקן אחר בקבוצה בוחר משבצת ועונה.</p>' : ""}
       <div class="room-links">
         ${button("copy-join", "שיתוף קישור למשחק", "light")}
-        ${duelModes.includes(state.mode) ? "" : `<details class="tv-menu"><summary>מסך משותף לטלוויזיה</summary><div class="tv-menu-actions">
+        ${duelModes.includes(state.mode) || state.mode === "auction" ? "" : `<details class="tv-menu"><summary>מסך משותף לטלוויזיה</summary><div class="tv-menu-actions">
           <a class="button" href="/between/tv?room=${state.code}" target="_blank" rel="noopener">פתיחת המסך</a>
           ${button("copy-tv", "העתקת קישור", "light")}
         </div></details>`}
@@ -557,6 +565,14 @@
   }
 
   function duelCoverArt(mode) {
+    if (mode === "timeline" || mode === "auction") {
+      const faces = mode === "timeline" ? ["astro", "grandma", "fox"] : ["boy", "beard", "owl"];
+      const labels = mode === "timeline" ? ["1903", "1969", "2001"] : ["3", "5", "7"];
+      return `<span class="duel-cover-art" aria-hidden="true" dir="ltr">
+        ${faces.map(face => `<span class="duel-cover-face">${photo(face, 72)}</span>`).join("")}
+        <span class="party-cover-art">${labels.map(label => `<i>${label}</i>`).join("")}</span>
+      </span>`;
+    }
     const faces = mode === "grid" ? ["frog", "robot", "boy"] : ["grandma", "cat", "beanie"];
     const gamePiece = mode === "grid"
       ? '<span class="cover-grid-art"><i>×</i><i></i><i>○</i><i></i><i>×</i><i></i><i>○</i><i></i><i>×</i></span>'
@@ -571,8 +587,8 @@
     return withHeader(`<h1>${gameNames[mode]}</h1>
       <div class="duel-hero card" data-game="${mode}">${duelCoverArt(mode)}</div>
       <p>${duelDescriptions[mode]}</p>
-      ${button("duel-quick", "חיפוש יריב")}${button("duel-solo", "משחק לבד", "light")}
-      ${button("create", "פתיחת חדר לחבר", "light")}${button("join", "הצטרפות בקוד", "plain")}
+      ${mode === "auction" ? "" : button("duel-quick", "חיפוש יריב") + button("duel-solo", "משחק לבד", "light")}
+      ${button("create", "פתיחת חדר", mode === "auction" ? "" : "light")}${button("join", "הצטרפות בקוד", "plain")}
       <a href="/games">כל המשחקים</a>`, { header: "plain-head", layout: "duel-screen" });
   }
 
@@ -647,6 +663,71 @@
       ${reveal && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לסיכום" : "לשאלה הבאה") : ""}`;
   }
 
+  function timelinePlay(state) {
+    const { events, topic } = state.question;
+    const revealed = state.phase === "confidence-reveal";
+    const locked = Array.isArray(state.entry);
+    const order = revealed ? [...events].sort((a, b) => a.year - b.year).map(event => event.index)
+      : state.entry || (timelineOrder.length ? timelineOrder : events.map(event => event.index));
+    const labels = order.map((index, position) => {
+      const event = events[index];
+      return `<li class="card timeline-event" data-timeline-index="${index}">
+        <b>${revealed ? numberHTML(event.year) : position + 1}</b><span>${esc(event.title)}</span>
+        ${revealed || locked ? "" : `<span class="timeline-tools">
+          <button type="button" data-timeline-move="-1" aria-label="הקדמת האירוע" ${position === 0 ? "disabled" : ""}>↑</button>
+          <button type="button" data-timeline-move="1" aria-label="איחור האירוע" ${position === order.length - 1 ? "disabled" : ""}>↓</button>
+          <span data-timeline-drag aria-hidden="true">⠿</span></span>`}
+      </li>`;
+    }).join("");
+    const result = state.results?.find(row => row.id === state.me);
+    const summary = revealed ? `זוגות שסידרתם נכון · ${result?.points ?? 0} מתוך 6` : locked
+      ? "הסדר ננעל · מחכים לשאר המשתתפים" : "גררו או הזיזו עם החצים, מהישן למעלה לחדש למטה";
+    return `<p class="pill">${esc(topic)}</p><p class="duel-status" role="status">${summary}</p>
+      <ol class="timeline-events">${labels}</ol>
+      ${!revealed && !locked ? button("timeline-lock", "נעילת הסדר") : ""}
+      ${revealed && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לסיכום" : "לסיבוב הבא") : ""}`;
+  }
+
+  function auctionRoom(state) {
+    const name = id => esc(state.players.find(player => player.id === id)?.name || "שחקן שיצא");
+    const host = state.me === state.host;
+    const speaking = state.me === state.speaker;
+    const turn = state.me === state.actor;
+    const clock = state.deadline ? '<span class="pill" data-clock aria-label="שניות שנותרו"></span>' : "";
+    let status = "";
+    let controls = "";
+    if (state.phase === "auction-bidding") {
+      status = turn ? "תורכם להציע" : `התור של ${name(state.actor)}`;
+      const min = (state.bid?.amount ?? 1) + 1;
+      if (turn) controls = `<div class="auction-bids">${Array.from({ length: Math.max(0, state.theme.limit - min + 1) }, (_, i) =>
+        `<button type="button" class="button light" data-auction-bid="${min + i}" aria-label="הצעה של ${min + i} תשובות">${min + i}</button>`).join("")}</div>
+        ${state.bid ? button("auction-challenge", "תוכיחו!") : ""}`;
+      if (host && !state.bid) controls += button("auction-skip", "דילוג", "plain");
+    } else if (state.phase === "auction-ready") {
+      status = `${name(state.challenger)} קרא/ה תיגר. ${name(state.speaker)} צריך/ה למנות ${state.bid.amount} תשובות בקול.`;
+      if (speaking || host) controls = button("auction-speak", speaking ? "אני מתחיל/ה לדבר" : "הפעלת הטיימר");
+    } else if (state.phase === "auction-speaking") {
+      status = `${name(state.speaker)} צריך/ה למנות ${state.bid.amount} תשובות בקול.`;
+      if (speaking || host) controls = button("auction-finished", speaking ? "סיימתי לענות" : "סיום המענה", "light");
+    } else if (state.phase === "auction-judge") {
+      status = `האם ${name(state.speaker)} מנה/תה ${state.bid.amount} תשובות נכונות ושונות בזמן?`;
+      if (state.canJudge) controls = `<div class="auction-verdict">${button("auction-success", "הצליחו")}${button("auction-fail", "לא הצליחו", "light")}</div>`;
+    } else if (state.phase === "auction-result") {
+      status = state.result.winner ? `נקודה ל${name(state.result.winner)}` : "הסיבוב הסתיים בלי נקודות";
+      if (host) controls = button("auction-next", state.round === state.roundCount ? "לתוצאות" : "לסיבוב הבא");
+    } else {
+      status = state.winners.length ? `ניצחון · ${state.winners.map(name).join(" · ")}` : "המשחק הסתיים";
+      if (host && state.players.length >= 2) controls = button("again", "משחק נוסף");
+    }
+    return withHeader(`<h1>מכרז ידע</h1>${duelTrack(state)}
+      ${state.phase === "auction-over" ? "" : `<div class="duel-timing">סיבוב ${state.round} מתוך ${state.roundCount}${clock}</div>
+        <div class="duel-question card"><p>${esc(state.theme.topic)}</p><h2>${esc(state.theme.prompt)}</h2>
+        ${state.bid && state.phase === "auction-bidding" ? `<p>הצעה מובילה · ${name(state.bid.player)} · ${state.bid.amount} תשובות</p>` : ""}</div>`}
+      <p class="duel-status" role="status">${status}</p>${controls}`, {
+      header: "plain-head", layout: "duel-screen auction-screen", footer: button("leave", "יציאה מהמשחק", "plain")
+    });
+  }
+
   function rivalExit(reason) {
     return { left: "היריב יצא מהמשחק", offline: "החיבור של היריב התנתק" }[reason];
   }
@@ -679,7 +760,7 @@
     return withHeader(`${heading}${duelTrack(state)}
       <div class="duel-timing">${countdown ? "מתחילים בעוד" : state.roundCount ? `שאלה ${state.round} מתוך ${state.roundCount}` : ""}
         <span class="pill" data-clock aria-label="שניות שנותרו"></span></div>
-      ${countdown ? "" : state.mode === "grid" ? gridPlay(state) : confidencePlay(state)}`, settings);
+      ${countdown ? "" : state.mode === "grid" ? gridPlay(state) : state.mode === "timeline" ? timelinePlay(state) : confidencePlay(state)}`, settings);
   }
 
   function render({ replay = false, resetScroll = false } = {}) {
@@ -698,6 +779,7 @@
     else if (screen === "leaders") markup = leaders();
     else if (!model) markup = withHeader('<p>נכנסים לחדר…</p>');
     else if (model.phase === "lobby") markup = model.format === "quick" ? quickLobby(model) : lobby(model);
+    else if (model.mode === "auction") markup = auctionRoom(model);
     else if (duelModes.includes(model.mode) || model.mode === "who" && model.format !== "invite") markup = duelRoom(model);
     else if (model.phase === "between-start") markup = withHeader(`<h1>בין לבין</h1>${duelTrack(model)}
       <div class="duel-timing">מתחילים בעוד <span class="pill" data-clock></span></div>`,
@@ -776,6 +858,8 @@
     const key = `${state.phase}:${state.round}:${state.turn?.number ?? ""}:${!!state.entry}:${state.entry?.tier ?? ""}:${rosterKey}`;
     if (before?.round !== state.round || before?.phase === "lobby") {
       picks.clear();
+      timelineOrder = [];
+      timelineDrag = null;
       Object.assign(draft, { guess: "", tier: null, topic: "" });
     }
     if (screen !== "room" && !tv) return;
@@ -853,7 +937,7 @@
   }
 
   async function enterDuel(mode, format) {
-    if (busy || !Object.hasOwn(gameNames, mode)) return;
+    if (busy || mode === "auction" || !Object.hasOwn(gameNames, mode)) return;
     if (duelRequest?.mode !== mode || duelRequest.format !== format) {
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       const requestId = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
@@ -917,6 +1001,7 @@
   function selectGame(mode) {
     if (mode === selectedGame) return;
     selectedGame = mode;
+    app.querySelector(".games-panel").dataset.roomOnly = mode === "auction";
     markChoice("game", mode);
     app.querySelectorAll("[data-game-page]").forEach(page => {
       page.setAttribute("aria-current", page.dataset.gamePage === mode);
@@ -968,6 +1053,57 @@
     catch { status.textContent = text; }
   }
 
+  function currentTimelineOrder() {
+    return timelineOrder.length ? timelineOrder : model.question.events.map(event => event.index);
+  }
+
+  function moveTimeline(index, position, direction) {
+    const order = [...currentTimelineOrder()];
+    if (position < 0 || position >= order.length) return;
+    order.splice(order.indexOf(index), 1);
+    order.splice(position, 0, index);
+    timelineOrder = order;
+    render();
+    if (direction) {
+      const item = app.querySelector(`[data-timeline-index="${index}"]`);
+      const control = item.querySelector(`[data-timeline-move="${direction}"]:enabled`) || item.querySelector("button:enabled");
+      control?.focus({ preventScroll: true });
+    }
+  }
+
+  app.addEventListener("pointerdown", event => {
+    const handle = event.target.closest("[data-timeline-drag]");
+    if (!handle || !event.isPrimary || event.button !== 0) return;
+    timelineDrag = { pointer: event.pointerId, index: Number(handle.closest("li").dataset.timelineIndex), round: model.round };
+    handle.setPointerCapture(event.pointerId);
+  });
+
+  function timelineTarget(event) {
+    return document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-timeline-index]");
+  }
+
+  app.addEventListener("pointermove", event => {
+    if (timelineDrag?.pointer !== event.pointerId) return;
+    app.querySelector(".timeline-events .drop-target")?.classList.remove("drop-target");
+    timelineTarget(event)?.classList.add("drop-target");
+  });
+
+  app.addEventListener("pointerup", event => {
+    if (timelineDrag?.pointer !== event.pointerId) return;
+    const drag = timelineDrag;
+    timelineDrag = null;
+    app.querySelector(".timeline-events .drop-target")?.classList.remove("drop-target");
+    const target = timelineTarget(event);
+    if (target && model.round === drag.round && model.phase === "confidence-pick" && !model.entry) {
+      moveTimeline(drag.index, currentTimelineOrder().indexOf(Number(target.dataset.timelineIndex)));
+    }
+  });
+
+  app.addEventListener("pointercancel", () => {
+    timelineDrag = null;
+    app.querySelector(".timeline-events .drop-target")?.classList.remove("drop-target");
+  });
+
   app.addEventListener("click", async event => {
     const google = event.target.closest("a.google");
     if (google) google.href = googleURL();
@@ -980,6 +1116,18 @@
       const mode = button.dataset.game || button.dataset.gamePage;
       selectGame(mode);
       centerGame(app.querySelector(".games-list"), mode);
+    } else if (button.dataset.timelineMove) {
+      const index = Number(button.closest("li").dataset.timelineIndex);
+      const position = currentTimelineOrder().indexOf(index) + Number(button.dataset.timelineMove);
+      moveTimeline(index, position, button.dataset.timelineMove);
+    } else if (id === "timeline-lock") {
+      await action("confidence-answer", { picks: currentTimelineOrder(), round: model.round });
+    } else if (button.dataset.auctionBid) {
+      await action("auction-bid", { amount: Number(button.dataset.auctionBid), round: model.round });
+    } else if (id === "auction-success" || id === "auction-fail") {
+      await action("auction-judge", { success: id === "auction-success", round: model.round });
+    } else if (id.startsWith("auction-")) {
+      await action(id, { round: model.round });
     } else if (button.dataset.cell !== undefined) {
       await action("grid-cell", { cell: Number(button.dataset.cell), round: model.round });
     } else if (button.dataset.gridAnswer !== undefined) {

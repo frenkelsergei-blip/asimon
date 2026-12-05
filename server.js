@@ -590,7 +590,7 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
     let file = (p === "/board" || p === "/board/") ? "/board.html"
-             : ["/between", "/between/tv", "/games", "/who", "/grid", "/confidence"].includes(p.replace(/\/$/, "")) ? "/between.html"
+             : ["/between", "/between/tv", "/games", "/who", "/grid", "/confidence", "/timeline", "/auction"].includes(p.replace(/\/$/, "")) ? "/between.html"
              : p;
     file = path.normalize(file).replace(/^(\.\.[/\\])+/, "");
     const full = path.join(PUBLIC, file);

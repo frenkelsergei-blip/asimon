@@ -226,11 +226,12 @@ reports version, build, uptime and how many rooms are open.
 
 ## Trivia duel rooms
 
-All four trivia games use the same room endpoints and seat tokens. Invitation
-rooms seat up to eight players. Quick rooms match two players by mode. Solo
-and quick rooms and the newer trivia engines require a seat token to read
-state. Only the server knows the correct answer and other players' choices
-until reveal.
+The trivia games use the same room endpoints and seat tokens. Invitation
+rooms seat up to eight players. Quick rooms match two players by mode.
+Knowledge Auction uses invitation rooms, with players speaking to one
+another outside the app. Solo and quick rooms and the newer trivia engines
+require a seat token to read state. In games with private submissions,
+the server holds correct answers and other players' choices until reveal.
 
 Quick search holds an invite-free room with one seat. Arrivals take the oldest
 fresh waiting room for that game and start a three-second countdown. The

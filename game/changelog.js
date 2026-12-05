@@ -36,6 +36,15 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.21.0", date:"2026-12-05", lines:[
+    { kind:"new",
+      en:"Sort four events and score each correctly ordered pair in Time Machine.",
+      he:"ב׳מכונת הזמן׳ מסדרים ארבעה אירועים ומקבלים נקודה על כל זוג בסדר הנכון." },
+    { kind:"new",
+      en:"Bid, challenge and answer aloud with up to eight players in Knowledge Auction.",
+      he:"ב׳מכרז ידע׳ מציעים, קוראים תיגר ועונים בקול בחדר של עד שמונה משתתפים." },
+  ]},
+
   { v:"0.20.0", date:"2026-12-05", lines:[
     { kind:"new",
       en:"All four games now offer solo play, quick matching and invitation rooms for up to eight players.",

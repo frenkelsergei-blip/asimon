@@ -43,7 +43,7 @@ async function operate(room, operation, store, save) {
   const now = Date.now();
   if (!room || now - room.changedAt >= engine.idleMs) throw new engine.GameError("no_room", 404);
   const { op, data, token, profile } = operation;
-  const privateState = duel.usesRoom(room) || room.format !== "invite";
+  const privateState = duel.usesRoom(room) || room.mode === "auction" || room.format !== "invite";
   if (room.format === "quick" && room.phase === "lobby" && now - room.changedAt >= duel.matchIdleMs) {
     throw new engine.GameError("no_room", 404);
   }
@@ -102,7 +102,7 @@ function memoryRooms(store, allowed, maxRooms) {
       const mode = data.mode ?? "between";
       const format = data.format ?? "invite";
       if (!engine.modes.includes(mode)) throw new engine.GameError("mode_invalid", 400);
-      if (!["invite", "quick", "solo"].includes(format)) {
+      if (!["invite", "quick", "solo"].includes(format) || mode === "auction" && format !== "invite") {
         throw new engine.GameError("mode_invalid", 400);
       }
       if (format !== "invite" && (typeof data.requestId !== "string" || !/^[a-f0-9]{32}$/.test(data.requestId))) {
