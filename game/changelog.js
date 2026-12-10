@@ -36,6 +36,21 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.22.0", date:"2026-12-10", lines:[
+    { kind:"rules",
+      en:"Time Machine now has five rounds, each with a solution and scores to review before moving on.",
+      he:"במכונת הזמן יש עכשיו חמישה סיבובים, ובסוף כל סיבוב רואים את הפתרון ואת הניקוד לפני שממשיכים." },
+    { kind:"change",
+      en:"Drag Time Machine cards from anywhere on the card and see the other cards slide into place.",
+      he:"אפשר לגרור את הכרטיסים במכונת הזמן מכל נקודה בכרטיס ולראות את שאר הכרטיסים זזים למקומם." },
+    { kind:"change",
+      en:"See the active category in Three in a Row, clearer answer choices and scores in How Sure Are You?, and who speaks next in Knowledge Auction.",
+      he:"בשלוש בשורה רואים את נושא המשבצת בזמן המענה, בכמה אתם בטוחים? הבחירות והניקוד ברורים יותר, ובמכרז ידע קל לראות מי מדבר עכשיו." },
+    { kind:"change",
+      en:"Between shows each range before you guess, and solo and quick Who Am I? show how many points a correct guess is worth with the current clues.",
+      he:"בין לבין מציג את גודל הטווח עוד לפני הניחוש, ובמי אני? רואים כמה שווה זיהוי נכון עם הרמזים שכבר נחשפו במשחק סולו או מהיר." },
+  ]},
+
   { v:"0.21.1", date:"2026-12-05", lines:[
     { kind:"change",
       en:"Time Machine now has 477 events and Knowledge Auction has 400 prompts. Rematches in the same room use the remaining cards.",

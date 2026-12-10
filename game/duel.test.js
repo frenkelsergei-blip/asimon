@@ -282,6 +282,7 @@ async function main() {
     now += 8_001;
     state = await view(whoA);
     assert.equal(state.question.clues.length, 2);
+    assert.equal(state.question.points, 2);
     const pick = state.question.options.findIndex(name => identities[name][0] === state.question.clues[0]);
     const lockedWho = await act(whoA, { type: "confidence-answer", round: 1, picks: [pick] });
     assert.equal(lockedWho.results, undefined);
@@ -305,6 +306,7 @@ async function main() {
     for (let i = 0; i < 3; i++) historySeats.push(await request("/join", { body: { code: historyHost.code } }));
     state = await advance(await act(historyHost, { type: "start" }), historyHost);
     const events = state.question.events;
+    assert.equal(state.roundCount, 5);
     assert.equal(events.length, 4);
     assert.ok(events.every(event => !Object.hasOwn(event, "year")));
     const ordered = [...events].sort((a, b) => dates.get(a.title) - dates.get(b.title)).map(event => event.index);
@@ -322,26 +324,77 @@ async function main() {
     assert.equal(timelineReveal.phase, "confidence-reveal");
     assert.deepEqual(timelineReveal.results.map(row => row.points), [6, 5, 0, 0]);
     assert.ok(timelineReveal.question.events.every(event => dates.get(event.title) === event.year));
+    assert.deepEqual(timelineReveal.roundWinners, [timelineReveal.me]);
+    assert.equal(timelineReveal.deadline, null);
+    assert.equal(timelineReveal.canContinue, true);
+    now += 9_000;
+    const stillRevealed = await view(historySeats[1]);
+    assert.equal(stillRevealed.phase, "confidence-reveal");
+    assert.equal(stillRevealed.canContinue, false);
+    await act(historySeats[1], { type: "duel-next", round: 1 }, 403);
 
     const seenEvents = new Set(events.map(event => event.title));
-    state = await advance(timelineReveal, historyHost);
-    for (let match = 0; match < 3; match++) {
-      const seenTopics = new Set(match === 0 ? [timelineReveal.question.topic] : []);
-      for (let round = match === 0 ? 2 : 1; round <= 7; round++) {
-        assert.ok(!seenTopics.has(state.question.topic));
-        seenTopics.add(state.question.topic);
+    const seenTopics = new Set([timelineReveal.question.topic]);
+    let revealed = timelineReveal;
+    for (let round = 2; round <= 5; round++) {
+      const playing = await act(historyHost, { type: "duel-next", round: round - 1 });
+      assert.equal(playing.phase, "confidence-pick");
+      assert.equal(playing.round, round);
+      assert.equal(playing.entry, undefined);
+      assert.equal(playing.results, undefined);
+      assert.ok(!seenTopics.has(playing.question.topic));
+      seenTopics.add(playing.question.topic);
+      await act(historyHost, { type: "duel-next", round: round - 1 }, 409);
+      for (const event of playing.question.events) {
+        assert.equal(event.year, undefined);
+        assert.ok(!seenEvents.has(event.title));
+        seenEvents.add(event.title);
+      }
+      const right = [...playing.question.events].sort((a, b) => dates.get(a.title) - dates.get(b.title)).map(event => event.index);
+      const winners = round === 2 ? [1] : round === 3 ? [0, 1] : [];
+      for (const [index, seat] of historySeats.entries()) {
+        revealed = await act(seat, { type: "confidence-answer", round, picks: winners.includes(index) ? right : [...right].reverse() });
+      }
+      assert.equal(revealed.phase, "confidence-reveal");
+      assert.equal(new Set(revealed.question.events.map(event => event.year)).size, 4);
+      assert.deepEqual(revealed.roundWinners, winners.map(index => revealed.players[index].id));
+    }
+    const timelineFinal = await act(historyHost, { type: "duel-next", round: 5 });
+    assert.equal(timelineFinal.phase, "duel-over");
+    assert.deepEqual(timelineFinal.players.map(player => player.score), [12, 17, 0, 0]);
+    assert.deepEqual(timelineFinal.winners, [timelineFinal.players[1].id]);
+
+    const soloTimeline = await create("timeline", "solo");
+    state = await advance(await view(soloTimeline), soloTimeline);
+    const soloReveal = await act(soloTimeline, { type: "confidence-answer", round: 1, picks: [3, 2, 1, 0] });
+    assert.equal(soloReveal.canContinue, true);
+    assert.equal((await act(soloTimeline, { type: "duel-next", round: 1 })).round, 2);
+
+    const quickTimeline = await create("timeline", "quick");
+    const secondTimeline = await create("timeline", "quick");
+    state = await advance(await view(quickTimeline), quickTimeline);
+    await act(quickTimeline, { type: "confidence-answer", round: 1, picks: [0, 1, 2, 3] });
+    const quickReveal = await act(secondTimeline, { type: "confidence-answer", round: 1, picks: [0, 1, 2, 3] });
+    assert.equal(quickReveal.canContinue, true);
+    assert.equal((await act(secondTimeline, { type: "duel-next", round: 1 })).round, 2);
+
+    for (let match = 0; match < 2; match++) {
+      state = await advance(await act(historyHost, { type: "again" }), historyHost);
+      const rematchTopics = new Set();
+      for (let round = 1; round <= state.roundCount; round++) {
+        assert.ok(!rematchTopics.has(state.question.topic));
+        rematchTopics.add(state.question.topic);
         for (const event of state.question.events) {
           assert.ok(!seenEvents.has(event.title), "timeline reuses the remaining room deck");
           seenEvents.add(event.title);
         }
         const reveal = await advance(state, historyHost);
         assert.equal(new Set(reveal.question.events.map(event => event.year)).size, 4);
-        state = await advance(reveal, historyHost);
+        state = await act(historyHost, { type: "duel-next", round });
       }
       assert.equal(state.phase, "duel-over");
-      if (match < 2) state = await advance(await act(historyHost, { type: "again" }), historyHost);
     }
-    assert.equal(seenEvents.size, 84);
+    assert.equal(seenEvents.size, 60);
 
     await request("/create", { body: { mode: "auction", format: "quick" }, status: 400 });
     const auctionHost = await create("auction", "invite");

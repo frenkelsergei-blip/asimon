@@ -432,10 +432,13 @@ players and a tied score is a draw.
 **Time Machine** deals four events of different years each round. Players
 have 35 seconds to lock their sequence from earliest to latest. Each of the
 six correctly ordered pairs earns one point. When everyone locks or time
-expires, the years and the round score are revealed. Unsubmitted lists earn
-zero. The game runs seven rounds, with solo play, quick matchmaking and
-invitation rooms for up to eight. Starting another game in the same room
-continues drawing from its remaining event cards.
+expires, the correct order, years, round scores and running totals are
+revealed. The top positive round score wins the round, with ties sharing the
+win. Unsubmitted lists earn zero. In an invitation room the host advances
+from the reveal, and in quick matchmaking either player can advance. Solo
+players continue whenever ready. After five rounds the highest cumulative
+score wins. Invitation rooms seat up to eight. Starting another game in the
+same room continues drawing from its remaining event cards.
 
 **Knowledge Auction** runs eight spoken rounds in an invitation room for
 two to eight people. The opening turn rotates. The opener offers at least

@@ -232,6 +232,9 @@ Knowledge Auction uses invitation rooms, with players speaking to one
 another outside the app. Solo and quick rooms and the newer trivia engines
 require a seat token to read state. In games with private submissions,
 the server holds correct answers and other players' choices until reveal.
+Time Machine keeps its reveal open until an authorized player advances the
+room. The server validates the round number on that action and scores each
+submission once.
 
 Quick search holds an invite-free room with one seat. Arrivals take the oldest
 fresh waiting room for that game and start a three-second countdown. The

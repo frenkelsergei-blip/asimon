@@ -8,12 +8,12 @@ The table below covers the classic word game.
 | feature | where | held by |
 |---|---|---|
 | Full-height mobile game picker with swipe and direct carousel controls | `public/between.js`, `public/between.css` | responsive browser check |
-| Three in a Row, a category board with a computer opponent in solo play | `game/duel.js`, `public/between.js` | `duel.test.js` |
-| How Sure Are You?, seven questions with multiple correct choices | `game/duel.js`, `game/duel-questions.js` | `duel.test.js` |
+| Three in a Row, a category board with a computer opponent in solo play and the active category shown above the question | `game/duel.js`, `public/between.js` | `duel.test.js` |
+| How Sure Are You?, seven questions with multiple correct choices and a reveal showing round and cumulative scores | `game/duel.js`, `game/duel-questions.js`, `public/between.js` | `duel.test.js` |
 | Solo play and two-player quick matching in supported games, and up to eight players in invitation rooms | `game/between-api.js` | `duel.test.js` |
 | Hundreds of questions and distinct multiple-choice sets, selected without repeating a prompt in a match | `game/duel-facts.js`, `game/duel-more-questions.js` | `duel.test.js` |
-| Time Machine, four events arranged by every player with points per chronological pair | `game/duel.js`, `game/party-content.js` | `duel.test.js` |
-| Knowledge Auction, spoken bids and answers with a shared clock and human adjudication | `game/auction.js`, `game/party-content.js` | `duel.test.js` |
+| Time Machine, drag four events into chronological order, reveal the solution and round winners, then advance manually through five rounds to the final standings | `game/duel.js`, `game/party-content.js`, `public/between.js` | `duel.test.js` |
+| Knowledge Auction, spoken bids and answers with a shared clock, visible speaking target and final standings | `game/auction.js`, `game/party-content.js`, `public/between.js` | `duel.test.js` |
 | Player-only question state, timed answers and disconnect handling | `game/duel.js`, `game/between-api.js` | `duel.test.js` |
 | Google profiles with a saved nickname, character, history, win rate and stats per game | `game/between-api.js`, `game/between-store.js`, `public/between.js` | `between.test.js`, `duel.test.js` |
 | XP, levels and automatically awarded daily and weekly challenges from completed multiplayer games | `game/progression.js`, `game/between-api.js` | `duel.test.js` |

@@ -5,6 +5,18 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.22.0 — 2026-12-10
+
+### Rules
+
+- Time Machine now has five rounds, each with a solution and scores to review before moving on.
+
+### Changed
+
+- Drag Time Machine cards from anywhere on the card and see the other cards slide into place.
+- See the active category in Three in a Row, clearer answer choices and scores in How Sure Are You?, and who speaks next in Knowledge Auction.
+- Between shows each range before you guess, and solo and quick Who Am I? show how many points a correct guess is worth with the current clues.
+
 ## 0.21.1 — 2026-12-05
 
 ### Changed

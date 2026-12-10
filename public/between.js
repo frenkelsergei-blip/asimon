@@ -35,6 +35,7 @@
   const picks = new Set();
   let timelineOrder = [];
   let timelineDrag = null;
+  let timelineSelection = null;
   let draft = { name: "", face: "", guess: "", tier: null, topic: "" };
   let busy = false;
   let error = query.get("auth") === "failed" ? "לא הצלחנו להתחבר עם Google. אפשר לנסות שוב." : "";
@@ -91,6 +92,7 @@
   const notice = () => error ? `<p class="notice" role="alert">${esc(error)}</p>` : "";
   const range = (guess, width) => [Math.max(0, guess - width), Number(guess) + width];
   const prettyRange = interval => interval ? interval.join("–") : "—";
+  const rangePreview = (guess, width) => guess === null ? `±${width}` : prettyRange(range(guess, width));
   const inkRays = () => '<img class="ink-rays" src="/between-ink-rays.png" alt="">';
   const tierArt = index => `<img class="card-corner ${corner[index]}" src="/between-corner-${corner[index]}.png" alt="">
     <img class="card-spark" src="/between-card-star.png" alt="">`;
@@ -363,7 +365,7 @@
         <div class="waiting-avatar">${photo(chooser?.face || "fox", 128)}</div><strong>השאלה<br>תופיע כאן</strong></div>`}`,
     { theme: choosing ? "yellow" : "lilac", header: choosing ? "blue" : "plain-head",
       layout: choosing ? "category-screen choosing" : "category-screen waiting",
-      footer: `${choosing ? `<button type="button" class="button" id="pick-topic" ${draft.topic ? "" : "disabled"}>בוחרים</button>` : ""}
+      footer: `${choosing ? `<button type="button" class="button" id="pick-topic" ${draft.topic ? "" : "disabled"}>הצגת השאלה</button>` : ""}
         ${leaveOpenPlay(state)}` });
   }
 
@@ -401,7 +403,7 @@
         <small id="guess-unit">${esc(question.unit)}</small></div>
         <div class="ranges" aria-label="בחירת רוחב הטווח">${tiers.map((tier, i) =>
           `<button type="button" class="card range-card" style="--i:${i}" data-tier="${i}" aria-pressed="${draft.tier === i}">
-          ${tierArt(i)}${token("pick-token")}<strong>${tier}</strong><bdi dir="ltr" class="range-value" ${attempt === null ? "hidden" : ""}>${attempt === null ? "" : prettyRange(range(attempt, question.widths[i]))}</bdi>
+          ${tierArt(i)}${token("pick-token")}<strong>${tier}</strong><bdi dir="ltr" class="range-value">${rangePreview(attempt, question.widths[i])}</bdi>
           <small>${scoreByTier[i]} נק׳</small></button>`).join("")}</div>
         <div id="selected-scale">${selectedScale(attempt, draft.tier, question.widths)}</div>`;
     } else if (entry) {
@@ -652,9 +654,9 @@
       ${onlineNav()}<a href="/games">כל המשחקים</a>`, { header: "plain-head", layout: "duel-screen" });
   }
 
-  function duelTrack(state) {
+  function duelTrack(state, current = state.actor) {
     const showMarks = state.mode === "grid" && state.order;
-    return `<ul class="duel-track" data-group="${state.players.length > 2}">${state.players.map(player => `<li class="card" data-current="${player.id === state.actor}">
+    return `<ul class="duel-track" data-group="${state.players.length > 2}">${state.players.map(player => `<li class="card" data-current="${player.id === current}">
       ${photo(player.face, 32)}<strong>${esc(player.name)}${player.id === state.me ? " · אתם" : ""}</strong>
       ${showMarks ? `<span class="duel-symbol">${state.teams[0].includes(player.id) ? "×" : "○"}</span>`
         : `<b>${numberHTML(player.score)} נק׳</b>`}
@@ -682,13 +684,18 @@
       : state.results.pick === null ? "הזמן נגמר" : "המשבצת נשארת פנויה"
       : own ? state.phase === "grid-pick" ? "התור שלכם · בחרו משבצת" : "התור שלכם · בחרו תשובה"
         : `התור של ${esc(actor?.name)}`;
-    const choices = question ? `<div class="duel-question card"><h2>${esc(question.prompt)}</h2>
-      <div class="duel-answers">${question.options.map((option, index) => `<button type="button" class="button light"
+    const choices = question ? `<section class="duel-question card"><p class="duel-category">${esc(state.board[state.cell].topic)}</p>
+      <h2 tabindex="-1" data-game-focus>${esc(question.prompt)}</h2><div class="duel-answers">${question.options.map((option, index) => `<button type="button" class="button light"
         data-grid-answer="${index}" data-answer="${!reveal ? "" : question.answers.includes(index) ? "right" : state.results.pick === index ? "wrong" : ""}"
         aria-label="${esc(option)}${reveal && question.answers.includes(index) ? " · תשובה נכונה"
           : reveal && state.results.pick === index ? " · תשובה שגויה" : ""}"
-        ${!own || reveal ? "disabled" : ""}>${esc(option)}</button>`).join("")}</div></div>` : "";
-    return `<p class="duel-status" role="status">${label}</p>${choices}${duelBoard(state)}`;
+        ${!own || reveal ? "disabled" : ""}>${esc(option)}</button>`).join("")}</div></section>` : "";
+    const tone = reveal ? state.results.correct ? "good" : "neutral" : own ? "active" : "neutral";
+    return `<p class="duel-status game-callout" data-tone="${tone}" role="status">${label}</p>${choices}${duelBoard(state)}`;
+  }
+
+  function confidenceLockLabel() {
+    return picks.size ? `אישור הבחירה (${numberHTML(picks.size)})` : "דילוג על השאלה";
   }
 
   function confidencePlay(state) {
@@ -699,10 +706,11 @@
     const selected = own?.picks || state.entry || [...picks];
     const who = state.mode === "who";
     const waitingFor = state.players.length > 2 ? "שאר השחקנים" : "היריב";
-    const hint = reveal ? who ? "הזהות נחשפה" : "התשובות הנכונות מסומנות בירוק"
+    const hint = reveal ? who ? "הזהות נחשפה" : "התשובות הנכונות"
       : locked ? `${who ? "התשובה נעולה" : "התשובות נעולות"} · מחכים ל${waitingFor}`
-        : who ? "תשובה נכונה עם פחות רמזים שווה יותר נקודות" : "אפשר לסמן כמה תשובות";
-    const clues = who ? `<ol class="rule-list">${state.question.clues.map(clue => `<li>${esc(clue)}</li>`).join("")}</ol>` : "";
+        : who ? `זיהוי נכון עם הרמזים הנוכחיים שווה ${numberHTML(state.question.points)} נק׳`
+          : "בחרו את כל התשובות שנראות לכם נכונות";
+    const clues = who ? `<ol class="duel-clues" aria-label="רמזים">${state.question.clues.map(clue => `<li>${esc(clue)}</li>`).join("")}</ol>` : "";
     const choices = state.question.options.map((option, index) => {
       const chosen = selected.includes(index);
       const rivalPicks = rivals.filter(row => row.picks.includes(index));
@@ -710,82 +718,160 @@
       const result = !reveal ? "" : state.question.answers.includes(index) ? "right" : chosen || rivalChose ? "wrong" : "";
       const resultLabel = result === "right" ? " · תשובה נכונה" : result === "wrong" ? " · תשובה שגויה" : "";
       const names = rivalPicks.map(row => state.players.find(player => player.id === row.id)?.name).filter(Boolean);
-      const selections = reveal ? `<small>${esc([...(chosen ? ["אתם"] : []), ...names].join(" · "))}</small>` : "";
+      const selections = [...(chosen ? ["אתם"] : []), ...names].join(" · ");
       return `<button type="button" class="button light" data-confidence-pick="${index}" aria-pressed="${chosen}"
-        data-answer="${result}" aria-label="${esc(option + resultLabel)}" ${reveal || locked ? "disabled" : ""}>
-        <span>${esc(option)}</span>${selections}</button>`;
+        data-answer="${result}" data-multiple="${!who && !reveal}" aria-label="${esc(option + resultLabel + (reveal && selections ? ` · בחירה של ${selections}` : ""))}"
+        ${reveal || locked ? "disabled" : ""}>
+        <span>${esc(option)}${reveal && selections ? `<small>${esc(selections)}</small>` : ""}</span></button>`;
     }).join("");
-    const tally = reveal ? `<ul class="duel-round-score" data-group="${state.players.length > 2}">${state.results.map(row => `<li>${esc(state.players.find(player => player.id === row.id)?.name)}
-      <b>${numberHTML(row.points > 0 ? "+" + row.points : row.points)}</b></li>`).join("")}</ul>` : "";
-    return `<p class="duel-status" role="status">${hint}</p>
-      <div class="duel-question card"><h2>${esc(state.question.prompt)}</h2>${clues}<div class="duel-answers">${choices}</div></div>
-      ${tally}${!who && !locked && !reveal ? button("confidence-lock", picks.size ? "נעילת תשובות" : "דילוג על השאלה") : ""}
-      ${reveal && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לסיכום" : "לשאלה הבאה") : ""}`;
+    const compact = !who && state.question.options.length >= 5 && state.question.options.every(option => option.length <= 20);
+    return `<section class="duel-question card"><h2 tabindex="-1" data-game-focus>${esc(state.question.prompt)}</h2>
+      <p class="duel-status" role="status">${hint}</p>${clues}<div class="duel-answers" data-compact="${compact}">${choices}</div></section>
+      ${!who && !locked && !reveal ? button("confidence-lock", confidenceLockLabel()) : ""}
+      ${reveal ? triviaRoundScores(state, "בשאלה") : ""}
+      ${reveal && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לתוצאות המשחק" : "לשאלה הבאה") : ""}`;
   }
 
-  function timelinePlay(state) {
+  function triviaRoundScores(state, label) {
+    const players = new Map(state.players.map(player => [player.id, player]));
+    const rows = state.results.map(row => ({
+      name: players.get(row.id)?.name || "שחקן שיצא",
+      face: players.get(row.id)?.face || "fox",
+      total: players.get(row.id)?.score ?? row.points, ...row
+    })).sort((a, b) => b.points - a.points || b.total - a.total);
+    return `<table class="card trivia-scores" aria-label="ניקוד">
+      <thead><tr><th scope="col">שחקן</th><th scope="col">${label}</th><th scope="col">מצטבר</th></tr></thead>
+      <tbody>${rows.map(player => `<tr data-round-winner="${state.roundWinners?.includes(player.id) ?? false}">
+        <th scope="row"><span class="trivia-score-player">${photo(player.face, 28)}<span>${esc(player.name)}</span></span></th>
+        <td>${numberHTML(player.points > 0 ? `+${player.points}` : player.points)} נק׳</td>
+        <td>${numberHTML(player.total)} נק׳</td>
+      </tr>`).join("")}</tbody></table>`;
+  }
+
+  function timelineRoom(state) {
+    const settings = { header: "plain-head", layout: "duel-screen timeline-screen", footer: button("leave", "יציאה מהמשחק", "plain") };
+    if (state.phase === "duel-over") {
+      const winners = state.players.filter(player => state.winners?.includes(player.id)).map(player => player.name);
+      const summary = state.format === "solo" ? `${numberHTML(state.players[0].score)} נק׳ בסך הכול`
+        : winners.length === 1 ? `הניצחון של ${esc(winners[0])}!`
+          : winners.length ? `ניצחון משותף · ${esc(winners.join(" ו־"))}` : "תיקו במקום הראשון";
+      const reason = rivalExit(state.reason);
+      const canReplay = state.format === "solo" || state.format === "invite" &&
+        state.host === state.me && state.players.length >= 2;
+      const again = canReplay ? button("again", "משחק נוסף")
+        : state.format === "quick" ? button("search-again", "חיפוש יריב חדש") : "";
+      return withHeader(`<div class="timeline-heading"><p>מכונת הזמן</p><h1>תוצאות המשחק</h1></div>
+        <p class="timeline-outcome">${summary}</p>${reason ? `<p>${reason}</p>` : ""}${standings(state)}${matchReward(state)}${again}`, settings);
+    }
+
+    const clock = state.deadline ? '<span class="pill timeline-clock" data-clock aria-label="שניות שנותרו"></span>' : "";
+    if (state.phase === "duel-countdown") {
+      return withHeader(`<h1>מכונת הזמן</h1><p class="duel-timing">מתחילים בעוד ${clock}</p>`, settings);
+    }
+
     const { events, topic } = state.question;
     const revealed = state.phase === "confidence-reveal";
     const locked = Array.isArray(state.entry);
+    const editing = !revealed && !locked;
     const order = revealed ? [...events].sort((a, b) => a.year - b.year).map(event => event.index)
       : state.entry || (timelineOrder.length ? timelineOrder : events.map(event => event.index));
-    const labels = order.map((index, position) => {
+    const labels = order.map(index => {
       const event = events[index];
-      return `<li class="card timeline-event" data-timeline-index="${index}">
-        <b>${revealed ? numberHTML(event.year) : position + 1}</b><span>${esc(event.title)}</span>
-        ${revealed || locked ? "" : `<span class="timeline-tools">
-          <button type="button" data-timeline-move="-1" aria-label="הקדמת האירוע" ${position === 0 ? "disabled" : ""}>↑</button>
-          <button type="button" data-timeline-move="1" aria-label="איחור האירוע" ${position === order.length - 1 ? "disabled" : ""}>↓</button>
-          <span data-timeline-drag aria-hidden="true">⠿</span></span>`}
+      return `<li class="timeline-event" data-timeline-index="${index}">${editing
+        ? `<button class="card timeline-card" type="button" aria-describedby="timeline-keys" aria-pressed="${timelineSelection === index}">${esc(event.title)}</button>`
+        : `<div class="card timeline-card">${revealed ? `<b class="timeline-year">${numberHTML(event.year)}</b>` : ""}<span>${esc(event.title)}</span></div>`}
       </li>`;
     }).join("");
-    const result = state.results?.find(row => row.id === state.me);
-    const summary = revealed ? `זוגות שסידרתם נכון · ${result?.points ?? 0} מתוך 6` : locked
-      ? "הסדר ננעל · מחכים לשאר המשתתפים" : "גררו או הזיזו עם החצים, מהישן למעלה לחדש למטה";
-    return `<p class="pill">${esc(topic)}</p><p class="duel-status" role="status">${summary}</p>
-      <ol class="timeline-events">${labels}</ol>
-      ${!revealed && !locked ? button("timeline-lock", "נעילת הסדר") : ""}
-      ${revealed && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לסיכום" : "לסיבוב הבא") : ""}`;
+    const round = `סיבוב ${numberHTML(state.round)} מתוך ${numberHTML(state.roundCount)}`;
+    const status = revealed ? "" : locked ? "הסדר שלכם נקבע. מחכים לשאר המשתתפים." : "גררו את הכרטיסים כדי לשנות את הסדר.";
+    const next = state.canContinue ? button("duel-next", state.round === state.roundCount ? "לתוצאות המשחק" : "לסיבוב הבא")
+      : '<p class="timeline-wait">ממתינים למארח שיעביר את המשחק הלאה</p>';
+    const winners = revealed ? state.results.filter(row => state.roundWinners.includes(row.id))
+      .map(row => row.name || state.players.find(player => player.id === row.id)?.name || "שחקן שיצא") : [];
+    const outcome = state.format === "solo" ? "" : winners.length === 1 ? `ניצחון בסיבוב · ${esc(winners[0])}`
+      : winners.length > 1 ? `ניצחון משותף בסיבוב · ${esc(winners.join(" ו־"))}` : "הסיבוב הסתיים בלי נקודות";
+    return withHeader(`<div class="timeline-meta"><span>${round} · ${esc(topic)}</span>${clock}</div>
+      <div class="timeline-heading"><h1>${revealed ? "הסדר הנכון" : "מה קרה קודם?"}</h1>
+        ${status ? `<p role="status">${status}</p>` : ""}</div>
+      ${revealed && outcome ? `<p class="timeline-outcome" role="status">${outcome}</p>` : ""}
+      <div class="timeline-sequence">
+        ${editing ? `<span id="timeline-keys" class="timeline-visually-hidden">אפשר לבחור כרטיס וללחוץ על הכרטיס במיקום הרצוי, או להזיז עם מקשי החצים למעלה ולמטה.</span>
+          <span class="timeline-visually-hidden" id="timeline-announcement" role="status"></span>` : ""}
+        ${revealed ? "" : '<span class="timeline-endpoint">הכי מוקדם</span>'}
+        <ol class="timeline-events" role="list">${labels}</ol>
+        ${revealed ? "" : '<span class="timeline-endpoint">הכי מאוחר</span>'}
+      </div>
+      ${editing ? button("timeline-lock", "אישור הסדר") : ""}
+      ${revealed ? `${triviaRoundScores(state, "בסיבוב")}${next}` : ""}`, settings);
   }
 
   function auctionRoom(state) {
+    const settings = { header: "plain-head", layout: "duel-screen auction-screen", footer: button("leave", "יציאה מהמשחק", "plain") };
     const name = id => esc(state.players.find(player => player.id === id)?.name || "שחקן שיצא");
     const host = state.me === state.host;
+    if (state.phase === "auction-over") {
+      const winners = state.winners.map(name);
+      const outcome = winners.length > 1 ? `ניצחון משותף · ${winners.join(" ו־")}`
+        : winners.length ? `הניצחון של ${winners[0]}!` : "המשחק הסתיים בלי נקודות";
+      return withHeader(`<div class="auction-heading"><p>מכרז ידע</p><h1>תוצאות המשחק</h1></div>
+        <p class="game-callout" data-tone="good">${outcome}</p>${standings(state)}
+        ${host && state.players.length >= 2 ? button("again", "משחק נוסף") : ""}`, settings);
+    }
+
     const speaking = state.me === state.speaker;
     const turn = state.me === state.actor;
-    const clock = state.deadline ? '<span class="pill" data-clock aria-label="שניות שנותרו"></span>' : "";
+    const bidding = state.phase === "auction-bidding";
+    const result = state.phase === "auction-result";
+    const round = `סיבוב ${numberHTML(state.round)} מתוך ${numberHTML(state.roundCount)}`;
+    const clockLabel = bidding ? "להצעה" : state.phase === "auction-ready" ? "להתחלה" : "למענה";
+    const clock = state.deadline ? `<span class="auction-clock">${clockLabel}
+      <span class="pill" data-clock aria-label="שניות ${clockLabel}"></span></span>` : "";
     let status = "";
+    let detail = "";
     let controls = "";
-    if (state.phase === "auction-bidding") {
-      status = turn ? "תורכם להציע" : `התור של ${name(state.actor)}`;
+    if (bidding) {
+      status = turn ? "התור שלכם להציע" : `התור של ${name(state.actor)}`;
       const min = (state.bid?.amount ?? 1) + 1;
-      if (turn) controls = `<div class="auction-bids">${Array.from({ length: Math.max(0, state.theme.limit - min + 1) }, (_, i) =>
-        `<button type="button" class="button light" data-auction-bid="${min + i}" aria-label="הצעה של ${min + i} תשובות">${min + i}</button>`).join("")}</div>
-        ${state.bid ? button("auction-challenge", "תוכיחו!") : ""}`;
-      if (host && !state.bid) controls += button("auction-skip", "דילוג", "plain");
+      const amounts = Array.from({ length: Math.max(0, state.theme.limit - min + 1) }, (_, i) => min + i);
+      if (turn && amounts.length) {
+        const label = state.bid ? "לכמה תשובות תוכלו להעלות?" : "כמה תשובות תוכלו לתת?";
+        controls = `<div class="auction-offer"><p id="auction-offer-label">${label}</p>
+          <div class="auction-bids" role="group" aria-labelledby="auction-offer-label">${amounts.map(amount =>
+            `<button type="button" class="button light" data-auction-bid="${amount}" aria-label="הצעה של ${amount} תשובות">${amount}</button>`).join("")}
+          </div></div>`;
+      }
+      if (turn && state.bid) controls += button("auction-challenge", `אתגרו את ${name(state.bid.player)}`);
+      if (host && !state.bid) controls += button("auction-skip", "דילוג על הנושא", "plain");
     } else if (state.phase === "auction-ready") {
-      status = `${name(state.challenger)} קרא/ה תיגר. ${name(state.speaker)} צריך/ה למנות ${state.bid.amount} תשובות בקול.`;
-      if (speaking || host) controls = button("auction-speak", speaking ? "אני מתחיל/ה לדבר" : "הפעלת הטיימר");
+      status = speaking ? "התור שלכם לענות בקול" : `${name(state.speaker)} בתור לענות`;
+      detail = "יש 20 שניות מרגע הפעלת הטיימר.";
+      if (speaking || host) controls = button("auction-speak", "הפעלת הטיימר");
     } else if (state.phase === "auction-speaking") {
-      status = `${name(state.speaker)} צריך/ה למנות ${state.bid.amount} תשובות בקול.`;
+      status = speaking ? "עכשיו עונים בקול" : `${name(state.speaker)} עונה בקול`;
+      detail = "כל תשובה צריכה להיות נכונה ושונה מהקודמות.";
       if (speaking || host) controls = button("auction-finished", speaking ? "סיימתי לענות" : "סיום המענה", "light");
     } else if (state.phase === "auction-judge") {
-      status = `האם ${name(state.speaker)} מנה/תה ${state.bid.amount} תשובות נכונות ושונות בזמן?`;
-      if (state.canJudge) controls = `<div class="auction-verdict">${button("auction-success", "הצליחו")}${button("auction-fail", "לא הצליחו", "light")}</div>`;
-    } else if (state.phase === "auction-result") {
-      status = state.result.winner ? `נקודה ל${name(state.result.winner)}` : "הסיבוב הסתיים בלי נקודות";
-      if (host) controls = button("auction-next", state.round === state.roundCount ? "לתוצאות" : "לסיבוב הבא");
+      status = state.canJudge ? "האם כל התשובות ניתנו בזמן?" : "ממתינים לאישור מהמשתתפים";
+      if (state.canJudge) {
+        detail = `צריך לשמוע ${numberHTML(state.bid.amount)} תשובות נכונות ושונות.`;
+        controls = `<div class="auction-verdict">${button("auction-success", "כן, הצליחו")}${button("auction-fail", "לא הצליחו", "light")}</div>`;
+      }
     } else {
-      status = state.winners.length ? `ניצחון · ${state.winners.map(name).join(" · ")}` : "המשחק הסתיים";
-      if (host && state.players.length >= 2) controls = button("again", "משחק נוסף");
+      status = state.result.winner ? `נקודה בסיבוב · ${name(state.result.winner)}` : "הסיבוב הסתיים בלי נקודות";
+      controls = host ? button("auction-next", state.round === state.roundCount ? "לתוצאות המשחק" : "לסיבוב הבא")
+        : '<p class="auction-wait">ממתינים שהמארח ימשיך</p>';
     }
-    return withHeader(`<h1>מכרז ידע</h1>${duelTrack(state)}
-      ${state.phase === "auction-over" ? "" : `<div class="duel-timing">סיבוב ${state.round} מתוך ${state.roundCount}${clock}</div>
-        <div class="duel-question card"><p>${esc(state.theme.topic)}</p><h2>${esc(state.theme.prompt)}</h2>
-        ${state.bid && state.phase === "auction-bidding" ? `<p>הצעה מובילה · ${name(state.bid.player)} · ${state.bid.amount} תשובות</p>` : ""}</div>`}
-      <p class="duel-status" role="status">${status}</p>${controls}`, {
-      header: "plain-head", layout: "duel-screen auction-screen", footer: button("leave", "יציאה מהמשחק", "plain")
-    });
+    const bid = state.bid && !result ? `<div class="auction-leading">
+      <div><strong>${bidding ? "ההצעה המובילה" : "היעד למענה"}</strong><span>${name(state.bid.player)}</span></div>
+      <b>${numberHTML(state.bid.amount)} <span>תשובות</span></b></div>` : "";
+    const active = bidding ? state.actor : ["auction-ready", "auction-speaking"].includes(state.phase) ? state.speaker : null;
+    const tone = result && state.result.winner ? "good" : state.me === active ? "active" : "neutral";
+    return withHeader(`<div class="auction-meta"><span>מכרז ידע · ${round}</span>${clock}</div>
+      <section class="duel-question card auction-theme"><p class="duel-category">${esc(state.theme.topic)}</p><h1>${esc(state.theme.prompt)}</h1>
+        ${bid}</section>
+      <div class="game-callout" role="status" data-tone="${tone}"><strong>${status}</strong>
+        ${detail ? `<p>${detail}</p>` : ""}</div>
+      ${controls}${duelTrack(state, active)}`, settings);
   }
 
   function rivalExit(reason) {
@@ -805,28 +891,31 @@
   function duelRoom(state) {
     const heading = `<h1>${gameNames[state.mode]}</h1>`;
     const leave = button("leave", state.phase === "lobby" ? "ביטול החיפוש" : "יציאה מהמשחק", "plain");
-    const settings = { header: "plain-head", layout: "duel-screen", footer: leave };
+    const settings = { header: "plain-head", layout: `duel-screen trivia-screen trivia-${state.mode}`, footer: leave };
     if (state.phase === "duel-over") {
       const soloScore = state.mode !== "grid" && state.format === "solo";
       const summary = soloScore ? `הניקוד שלכם · ${numberHTML(state.players[0].score)}`
         : state.winners?.includes(state.me) ? "ניצחתם!" : state.winner ? "הניצחון של הצד השני" : "תיקו!";
       const reason = rivalExit(state.reason);
-      const canReplay = state.format === "solo" || state.mode === "timeline" && state.format === "invite" &&
-        state.host === state.me && state.players.length >= 2;
-      const again = canReplay ? button("again", "משחק נוסף")
+      const again = state.format === "solo" ? button("again", "משחק נוסף")
         : state.format === "quick" ? button("search-again", "חיפוש יריב חדש") : "";
       return withHeader(`${heading}<h2 class="duel-final">${summary}</h2>${reason ? `<p>${reason}</p>` : ""}
         ${duelTrack(state)}${state.board ? duelBoard(state) : ""}${matchReward(state)}${again}`, settings);
     }
     const countdown = state.phase === "duel-countdown";
+    const revealing = ["grid-reveal", "confidence-reveal"].includes(state.phase);
+    const clock = state.deadline ? `<span class="pill" data-clock aria-label="${revealing ? "שניות להמשך" : "שניות שנותרו"}"></span>` : "";
+    const step = state.roundCount ? `שאלה ${state.round} מתוך ${state.roundCount}` : `תור ${state.round}`;
     return withHeader(`${heading}${duelTrack(state)}
-      <div class="duel-timing">${countdown ? "מתחילים בעוד" : state.roundCount ? `שאלה ${state.round} מתוך ${state.roundCount}` : ""}
-        <span class="pill" data-clock aria-label="שניות שנותרו"></span></div>
-      ${countdown ? "" : state.mode === "grid" ? gridPlay(state) : state.mode === "timeline" ? timelinePlay(state) : confidencePlay(state)}`, settings);
+      <div class="duel-timing">${countdown ? "מתחילים בעוד" : step}
+        ${revealing ? "<span>· המשך בעוד</span>" : ""}${clock}</div>
+      ${countdown ? "" : state.mode === "grid" ? gridPlay(state) : confidencePlay(state)}`, settings);
   }
 
   function render({ replay = false, resetScroll = false } = {}) {
+    stopTimelineDrag();
     const active = document.activeElement;
+    const timelineFocus = active?.closest(".timeline-event")?.dataset.timelineIndex;
     const focus = active?.id;
     const periodFocus = active?.dataset.period;
     const duelFocus = ["cell", "grid-answer", "confidence-pick"].find(name => active?.hasAttribute(`data-${name}`));
@@ -843,6 +932,7 @@
     else if (!model) markup = withHeader('<p>נכנסים לחדר…</p>');
     else if (model.phase === "lobby") markup = model.format === "quick" ? quickLobby(model) : lobby(model);
     else if (model.mode === "auction") markup = auctionRoom(model);
+    else if (model.mode === "timeline") markup = timelineRoom(model);
     else if (duelModes.includes(model.mode) || model.mode === "who" && model.format !== "invite") markup = duelRoom(model);
     else if (model.phase === "between-start") markup = withHeader(`<h1>בין לבין</h1>${duelTrack(model)}
       <div class="duel-timing">מתחילים בעוד <span class="pill" data-clock></span></div>`,
@@ -879,7 +969,13 @@
     if (!resetScroll && duelFocus) {
       app.querySelector(`[data-${duelFocus}="${active.getAttribute(`data-${duelFocus}`)}"]`)?.focus({ preventScroll: true });
     }
-    if (resetScroll) window.scrollTo(0, 0);
+    if (!resetScroll && timelineFocus !== undefined) {
+      app.querySelector(`[data-timeline-index="${timelineFocus}"] button`)?.focus({ preventScroll: true });
+    }
+    if (resetScroll) {
+      window.scrollTo(0, 0);
+      if (duelFocus || focus === "duel-next") app.querySelector("[data-game-focus]")?.focus({ preventScroll: true });
+    }
     updateClock();
   }
 
@@ -924,12 +1020,14 @@
     if (before?.round !== state.round || before?.phase === "lobby") {
       picks.clear();
       timelineOrder = [];
-      timelineDrag = null;
+      timelineSelection = null;
       Object.assign(draft, { guess: "", tier: null, topic: "" });
     }
     if (screen !== "room" && !tv) return;
     const serialized = JSON.stringify({ ...state, now: 0 });
     const justWaiting = before?.phase === "guess" && state.phase === "guess" && before.round === state.round && !state.entry && !tv;
+    const stillDragging = timelineDrag && before?.round === state.round && state.phase === "confidence-pick" && !state.entry;
+    if (stillDragging && !error) { updateClock(); return; }
     if (serialized !== version && (!justWaiting || error)) {
       const replay = key !== replayKey;
       if (replay && before) {
@@ -945,6 +1043,16 @@
         if (state.phase === "who-active") window.SFX?.play("deal");
         if (state.phase === "who-turn-result") window.SFX?.play(state.turn.elapsed === null ? "nobody" : "correct");
         if (state.phase === "who-reveal" && state.placements.length) window.SFX?.play("win");
+        if (state.phase === "grid-answer") window.SFX?.play("deal");
+        if (state.phase === "grid-reveal") window.SFX?.play(state.results.correct ? "correct" : "nobody");
+        if (state.phase === "confidence-pick" && before.round !== state.round) window.SFX?.play("deal");
+        if (state.phase === "confidence-reveal") {
+          const result = state.results.find(row => row.id === state.me);
+          window.SFX?.play(result?.points > 0 ? "correct" : "land");
+        }
+        if (state.phase === "auction-speaking") window.SFX?.play("go");
+        if (state.phase === "auction-result") window.SFX?.play(state.result.winner ? "correct" : "nobody");
+        if (["duel-over", "auction-over"].includes(state.phase) && state.winners?.includes(state.me)) window.SFX?.play("win");
       }
       const resetScroll = !tv && (before?.phase !== state.phase || before?.round !== state.round ||
         before?.turn?.number !== state.turn?.number || (!before?.entry && !!state.entry));
@@ -1117,8 +1225,7 @@
     app.querySelectorAll("[data-tier]").forEach(button => {
       const width = model.question.widths[Number(button.dataset.tier)];
       const value = button.querySelector(".range-value");
-      value.hidden = draft.guess === "";
-      value.textContent = value.hidden ? "" : prettyRange(range(Number(draft.guess), width));
+      value.textContent = rangePreview(draft.guess === "" ? null : Number(draft.guess), width);
     });
     document.getElementById("lock").disabled = draft.guess === "" || draft.tier === null || Number(draft.guess) > 1_000_000_000;
     document.getElementById("selected-scale").innerHTML = selectedScale(
@@ -1136,51 +1243,121 @@
     return timelineOrder.length ? timelineOrder : model.question.events.map(event => event.index);
   }
 
-  function moveTimeline(index, position, direction) {
-    const order = [...currentTimelineOrder()];
-    if (position < 0 || position >= order.length) return;
-    order.splice(order.indexOf(index), 1);
-    order.splice(position, 0, index);
-    timelineOrder = order;
-    render();
-    if (direction) {
-      const item = app.querySelector(`[data-timeline-index="${index}"]`);
-      const control = item.querySelector(`[data-timeline-move="${direction}"]:enabled`) || item.querySelector("button:enabled");
-      control?.focus({ preventScroll: true });
+  function moveTimelineCard(item, position) {
+    const list = item.parentElement;
+    const cards = [...list.children];
+    const from = cards.indexOf(item);
+    if (position < 0 || position >= cards.length || from === position) return false;
+    const neighbors = cards.filter(card => card !== item);
+    const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tops = animate ? neighbors.map(card => card.getBoundingClientRect().top) : [];
+    neighbors.forEach(card => card.getAnimations().forEach(animation => animation.cancel()));
+    list.insertBefore(item, neighbors[position] ?? null);
+    if (animate) {
+      neighbors.forEach((card, index) => {
+        const change = tops[index] - card.getBoundingClientRect().top;
+        if (change) card.animate([{ transform: `translateY(${change}px)` }, { transform: "none" }],
+          { duration: 210, easing: "cubic-bezier(.22,.75,.25,1)" });
+      });
     }
+    return true;
+  }
+
+  function saveTimelineOrder(item) {
+    timelineOrder = [...item.parentElement.children].map(card => Number(card.dataset.timelineIndex));
+    const position = timelineOrder.indexOf(Number(item.dataset.timelineIndex)) + 1;
+    document.getElementById("timeline-announcement").textContent =
+      `${item.textContent} הועבר למקום ${position} מתוך ${timelineOrder.length}`;
+  }
+
+  function selectTimelineCard(index) {
+    timelineSelection = index;
+    app.querySelectorAll(".timeline-event button").forEach(button =>
+      button.setAttribute("aria-pressed", Number(button.parentElement.dataset.timelineIndex) === index));
+  }
+
+  function stopTimelineDrag(commit = false) {
+    if (!timelineDrag) return;
+    const { pointer, item, from, ghost } = timelineDrag;
+    timelineDrag = null;
+    if (app.hasPointerCapture(pointer)) app.releasePointerCapture(pointer);
+    if (!ghost) return;
+
+    if (commit) saveTimelineOrder(item);
+    else moveTimelineCard(item, from);
+    item.classList.remove("timeline-placeholder");
+    if (commit && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const { top, left } = item.getBoundingClientRect();
+      const animation = ghost.animate([
+        { transform: ghost.style.transform, opacity: 1 },
+        { transform: `translate3d(${left}px, ${top}px, 0)`, opacity: 0 }
+      ], { duration: 175, easing: "cubic-bezier(.2,.7,.3,1)" });
+      animation.finished.then(() => ghost.remove(), () => ghost.remove());
+    } else ghost.remove();
   }
 
   app.addEventListener("pointerdown", event => {
-    const handle = event.target.closest("[data-timeline-drag]");
-    if (!handle || !event.isPrimary || event.button !== 0) return;
-    timelineDrag = { pointer: event.pointerId, index: Number(handle.closest("li").dataset.timelineIndex), round: model.round };
-    handle.setPointerCapture(event.pointerId);
+    const item = event.target.closest("button.timeline-card")?.parentElement;
+    if (!item || !event.isPrimary || event.button !== 0 || busy || timelineDrag) return;
+    const card = item.firstElementChild;
+    const bounds = card.getBoundingClientRect();
+    timelineDrag = {
+      pointer: event.pointerId, item, from: [...item.parentElement.children].indexOf(item),
+      x: event.clientX, y: event.clientY, bounds, ghost: null
+    };
   });
-
-  function timelineTarget(event) {
-    return document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-timeline-index]");
-  }
 
   app.addEventListener("pointermove", event => {
-    if (timelineDrag?.pointer !== event.pointerId) return;
-    app.querySelector(".timeline-events .drop-target")?.classList.remove("drop-target");
-    timelineTarget(event)?.classList.add("drop-target");
-  });
-
-  app.addEventListener("pointerup", event => {
-    if (timelineDrag?.pointer !== event.pointerId) return;
     const drag = timelineDrag;
-    timelineDrag = null;
-    app.querySelector(".timeline-events .drop-target")?.classList.remove("drop-target");
-    const target = timelineTarget(event);
-    if (target && model.round === drag.round && model.phase === "confidence-pick" && !model.entry) {
-      moveTimeline(drag.index, currentTimelineOrder().indexOf(Number(target.dataset.timelineIndex)));
+    if (drag?.pointer !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.ghost) {
+      if (Math.hypot(dx, dy) < 6) return;
+      app.setPointerCapture(event.pointerId);
+      selectTimelineCard(null);
+      const ghost = document.createElement("div");
+      ghost.className = "card timeline-card timeline-floating";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.textContent = drag.item.textContent;
+      ghost.style.width = `${drag.bounds.width}px`;
+      ghost.style.height = `${drag.bounds.height}px`;
+      app.append(ghost);
+      drag.ghost = ghost;
+      drag.item.classList.add("timeline-placeholder");
     }
+
+    const top = drag.bounds.top + dy;
+    drag.ghost.style.transform = `translate3d(${drag.bounds.left + dx}px, ${top}px, 0) rotate(-1.5deg) scale(1.025)`;
+    const list = drag.item.parentElement;
+    const center = top + drag.bounds.height / 2 - list.getBoundingClientRect().top;
+    const position = [...list.children].filter(card => card !== drag.item && center > card.offsetTop + card.offsetHeight / 2).length;
+    moveTimelineCard(drag.item, position);
   });
 
-  app.addEventListener("pointercancel", () => {
-    timelineDrag = null;
-    app.querySelector(".timeline-events .drop-target")?.classList.remove("drop-target");
+  // The capture target stays mounted while cards change positions.
+  window.addEventListener("pointerup", event => {
+    if (timelineDrag?.pointer === event.pointerId) stopTimelineDrag(true);
+  });
+  app.addEventListener("pointercancel", event => {
+    if (timelineDrag?.pointer === event.pointerId) stopTimelineDrag();
+  });
+  app.addEventListener("lostpointercapture", event => {
+    if (event.target === app && timelineDrag?.pointer === event.pointerId) stopTimelineDrag();
+  });
+
+  app.addEventListener("keydown", event => {
+    const item = event.target.closest("button.timeline-card")?.parentElement;
+    if (!item || busy || timelineDrag || !["ArrowUp", "ArrowDown", "Escape"].includes(event.key)) return;
+    event.preventDefault();
+    selectTimelineCard(null);
+    if (event.key === "Escape") return;
+    const cards = [...item.parentElement.children];
+    const position = cards.indexOf(item) + (event.key === "ArrowUp" ? -1 : 1);
+    if (moveTimelineCard(item, position)) {
+      saveTimelineOrder(item);
+      item.firstElementChild.focus();
+    }
   });
 
   app.addEventListener("click", async event => {
@@ -1195,11 +1372,19 @@
       const mode = button.dataset.game || button.dataset.gamePage;
       selectGame(mode);
       centerGame(app.querySelector(".games-list"), mode);
-    } else if (button.dataset.timelineMove) {
-      const index = Number(button.closest("li").dataset.timelineIndex);
-      const position = currentTimelineOrder().indexOf(index) + Number(button.dataset.timelineMove);
-      moveTimeline(index, position, button.dataset.timelineMove);
-    } else if (id === "timeline-lock") {
+    } else if (button.matches(".timeline-card") && !busy) {
+      const target = button.parentElement;
+      const index = Number(target.dataset.timelineIndex);
+      if (timelineSelection === null || timelineSelection === index) {
+        selectTimelineCard(timelineSelection === index ? null : index);
+      } else {
+        const cards = [...target.parentElement.children];
+        const item = cards.find(card => Number(card.dataset.timelineIndex) === timelineSelection);
+        selectTimelineCard(null);
+        if (moveTimelineCard(item, cards.indexOf(target))) saveTimelineOrder(item);
+        item.firstElementChild.focus();
+      }
+    } else if (id === "timeline-lock" && !timelineDrag) {
       await action("confidence-answer", { picks: currentTimelineOrder(), round: model.round });
     } else if (button.dataset.auctionBid) {
       await action("auction-bid", { amount: Number(button.dataset.auctionBid), round: model.round });
@@ -1220,7 +1405,7 @@
       if (picks.has(pick)) picks.delete(pick);
       else picks.add(pick);
       button.setAttribute("aria-pressed", picks.has(pick));
-      document.getElementById("confidence-lock").textContent = picks.size ? "נעילת תשובות" : "דילוג על השאלה";
+      document.getElementById("confidence-lock").innerHTML = confidenceLockLabel();
     } else if (id === "confidence-lock") {
       await action("confidence-answer", { picks: [...picks], round: model.round });
     } else if (id === "duel-next") {
