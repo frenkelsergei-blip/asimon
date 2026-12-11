@@ -866,101 +866,106 @@ html:has(.games-screen), body:has(.games-screen) {
 .stage.phase-who-reveal .who-places { width: min(88vw, 520px); }
 .stage.phase-who-reveal .who-places h2 { color: var(--white); }
 
-/* The two trivia duels share the same paper, ink and controls as the room picker. */
-.game-cover[data-game="grid"], .duel-hero[data-game="grid"] { background-color: #80d6ad; }
-.game-cover[data-game="confidence"], .duel-hero[data-game="confidence"] { background-color: #ff9c83; }
-.duel-cover-title {
-  position: absolute;
-  inset: 8% 7% auto;
-  display: grid;
-  place-items: center;
-  min-height: 25%;
-  padding: 2px 5px;
-  border: 2px solid var(--ink);
-  border-radius: 13px;
-  box-shadow: 0 3px 0 var(--ink);
-  background: var(--paper);
-  font: 900 clamp(.72rem, 4.5vw, 1.5rem)/1.08 var(--heading);
-  font-size: clamp(.56rem, 11cqw, 1.52rem);
-  text-wrap: balance;
+/* Sticker titles and paper game pieces use the same proportions as the illustrated covers. */
+[data-game="grid"] { --cover-color: #80d6ad; --piece-color: #ffda5d; }
+[data-game="confidence"] { --cover-color: #ff9c83; --piece-color: #a8e7c9; }
+[data-game="timeline"] { --cover-color: #91c9ff; --piece-color: #91c9ff; }
+[data-game="auction"] { --cover-color: #f2ba69; --piece-color: #ffdb7c; }
+.game-cover, .duel-hero { background-color: var(--cover-color, #1335f2); }
+.game-title-sticker {
+  position: absolute; z-index: 1; inset: 10% 4% auto; height: 31%;
+  display: grid; place-items: center; padding: 2cqw 4cqw;
+  border: max(1px, 1.05cqw) solid var(--ink); border-radius: 14cqw;
+  box-shadow: 0 2.4cqw 0 var(--ink);
+  background: var(--paper) var(--paper-texture) 0 0 / var(--paper-tile);
+  color: var(--ink); text-wrap: balance; text-align: center;
+  font: 900 14cqw/.98 var(--heading); letter-spacing: -.045em;
+  transform: rotate(-2deg);
 }
+.game-cover[data-game="confidence"] .game-title-sticker { font-size: 12cqw; }
 .duel-cover-art {
-  position: absolute;
-  inset: 37% 3% 6%;
-  pointer-events: none;
+  position: absolute; inset: 39% 1% auto; height: 55%; pointer-events: none;
 }
 .duel-cover-face {
-  position: absolute;
-  top: 12%;
-  left: 3%;
-  width: 36%;
-  padding: 2px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  box-shadow: 0 3px 0 var(--ink);
-  background: var(--paper);
-  transform: rotate(-11deg);
+  position: absolute; top: 12%; left: 7%; width: 34%;
+  padding: .75cqw; border: max(1px, .9cqw) solid var(--ink); border-radius: 50%;
+  box-shadow: 0 1.2cqw 0 var(--ink);
+  background: var(--paper) var(--paper-texture);
+  transform: rotate(-10deg);
 }
-.duel-cover-face:nth-child(2) {
-  z-index: 1;
-  top: 0;
-  left: 30%;
-  width: 40%;
-  transform: rotate(4deg);
-}
-.duel-cover-face:nth-child(3) {
-  left: auto;
-  right: 3%;
-  transform: rotate(12deg);
-}
+.duel-cover-face:nth-child(2) { z-index: 1; top: 0; left: 31%; width: 38%; transform: rotate(4deg); }
+.duel-cover-face:nth-child(3) { left: auto; right: 7%; transform: rotate(12deg); }
 .duel-cover-face .face { display: block; width: 100%; height: auto; }
-.cover-grid-art, .cover-check-art {
-  position: absolute;
-  z-index: 2;
-  bottom: 0;
-  left: 27%;
-  width: 50%;
-  padding: 4px;
-  display: grid;
-  gap: 2px;
-  border: 2px solid var(--ink);
-  border-radius: 9px;
-  box-shadow: 0 4px 0 var(--ink);
-  background: var(--paper);
-  transform: rotate(-9deg);
+
+.cover-piece, .cover-auction-art b {
+  border: max(1px, 1cqw) solid var(--ink); border-radius: 6cqw;
+  box-shadow: 0 1.85cqw 0 var(--ink);
+  background: var(--paper) var(--paper-texture) 0 0 / var(--paper-tile);
+}
+.cover-piece {
+  position: absolute; z-index: 2; left: 50%; bottom: 3%; width: 59%;
+  display: grid; transform: translateX(-50%) rotate(-8deg);
 }
 .cover-grid-art {
-  width: 46%;
-  aspect-ratio: 1.17;
-  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  width: 51%; height: 58%; padding: 1.65cqw; border-radius: 5cqw;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: .8cqw;
 }
-.cover-grid-art i, .cover-check-art i {
-  display: grid;
-  place-items: center;
-  min-height: 0;
-  border: 1px solid var(--ink);
-  border-radius: 3px;
-  background: #fffaf0;
-  font: 900 clamp(.56rem, 3.7vw, 1.05rem)/1 var(--heading);
-  font-size: clamp(.48rem, 8cqw, 1.05rem);
+.cover-grid-art i {
+  display: grid; place-items: center; border: 1px solid var(--ink); border-radius: 1.5cqw;
+  background: var(--white); font: 900 6.6cqw/.82 var(--heading);
 }
-.cover-grid-art i:nth-child(5),
-.cover-grid-art i:first-child,
-.cover-grid-art i:last-child { background: #ffda5d; }
+.cover-grid-art i:nth-child(4n + 1) { background: var(--piece-color); }
 .cover-check-art {
-  bottom: 2%;
-  aspect-ratio: 1.6;
-  background: #ffdf85;
+  height: 54%; padding: 2cqw 3cqw; gap: 1cqw;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
 }
-.cover-check-art i { grid-template-columns: 1fr 2fr; padding-inline: 3px; color: #155d43; }
-.cover-check-art i::after { content: ""; height: 2px; width: 90%; background: var(--ink); opacity: .65; }
-.cover-check-art i:last-child { color: #9e2d22; background: #ffebe6; }
+.cover-check-art i {
+  display: flex; align-items: center; gap: 3cqw;
+}
+.cover-check-art b {
+  display: grid; place-items: center; width: 8cqw; height: 100%;
+  border: 1px solid var(--ink); border-radius: 1.7cqw;
+  background: var(--piece-color); font: 900 5.5cqw/.8 var(--heading);
+}
+.cover-check-art i::after { content: ""; width: 53%; height: .9cqw; border-radius: 4px; background: var(--ink); }
+.cover-check-art i:nth-child(2)::after { width: 68%; }
+.cover-check-art i:last-child b { background: #ffbbab; }
+.cover-timeline-art {
+  width: 69%; height: 48%; padding: 2cqw 1.5cqw; align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cover-timeline-art::before {
+  content: ""; position: absolute; inset: 38% 15% auto; height: max(1px, .9cqw);
+  border-radius: 4px; background: var(--ink);
+}
+.cover-timeline-art b {
+  position: relative; display: grid; justify-items: center; gap: 1.6cqw;
+  font: 900 6.1cqw/1 var(--heading);
+}
+.cover-timeline-art b::before {
+  content: ""; width: 4.8cqw; aspect-ratio: 1; border-radius: 50%;
+  border: 1px solid var(--ink); background: var(--piece-color);
+}
+.cover-timeline-art b:nth-child(2)::before { background: var(--yellow); }
+.cover-auction-art {
+  position: absolute; z-index: 2; inset: auto 18% 5%; height: 53%;
+  display: flex; justify-content: center; align-items: end;
+}
+.cover-auction-art b {
+  position: relative; display: grid; place-items: center; width: 40%; height: 81%;
+  border-radius: 4cqw; font: 900 13cqw/1 var(--heading); transform: rotate(-15deg);
+}
+.cover-auction-art b:nth-child(2) {
+  z-index: 1; align-self: start; margin-inline: -3cqw;
+  background-color: var(--piece-color); transform: rotate(-4deg);
+}
+.cover-auction-art b:last-child { transform: rotate(12deg); }
 
 .duel-screen .pane { gap: 14px; padding-top: 6px; }
 .duel-screen h1, .duel-screen .pane > p, .duel-screen .pane > h2, .duel-screen .pane > a { text-align: center; }
 .duel-hero { container-type: inline-size; width: 65%; max-width: 235px; aspect-ratio: 1.55; margin: 0 auto; position: relative; }
 .duel-hero > img { display: block; width: 100%; height: 100%; padding: 8px; object-fit: contain; }
-.duel-hero .duel-cover-art { inset: 8% 6% 8%; }
+.duel-hero .duel-cover-art { inset: 8% 6%; height: auto; }
 .duel-status { font-weight: 800; }
 .duel-track {
   display: grid;
@@ -1029,18 +1034,6 @@ html:has(.games-screen), body:has(.games-screen) {
   .duel-track li b { font-size: .85rem; }
 }
 
-.game-cover[data-game="timeline"], .duel-hero[data-game="timeline"] { background-color: #91c9ff; }
-.game-cover[data-game="auction"], .duel-hero[data-game="auction"] { background-color: #ffba4a; }
-.party-cover-art {
-  position: absolute; z-index: 2; bottom: 3%; left: 15%; width: 70%;
-  display: flex; justify-content: center; gap: 3px; transform: rotate(-8deg);
-}
-.party-cover-art i {
-  width: 33%; padding: 10% 0; border: 2px solid var(--ink); border-radius: 8px;
-  box-shadow: 0 3px 0 var(--ink); background: var(--paper); color: var(--ink);
-  text-align: center; font: 900 clamp(.64rem, 7cqw, 1.45rem)/1 var(--heading);
-}
-.party-cover-art i:nth-child(2) { background: var(--yellow); }
 .games-panel[data-room-only="true"] #duel-quick, .games-panel[data-room-only="true"] #duel-solo { display: none; }
 .games-panel[data-room-only="true"] #create {
   grid-column: 1 / -1; background-color: var(--blue); color: var(--white); min-height: 46px;

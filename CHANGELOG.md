@@ -5,6 +5,12 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.22.1 — 2026-12-10
+
+### Changed
+
+- The game picker now uses matching paper-sticker titles and illustrations for all six games.
+
 ## 0.22.0 — 2026-12-10
 
 ### Rules

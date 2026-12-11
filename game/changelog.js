@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.22.1", date:"2026-12-10", lines:[
+    { kind:"change",
+      en:"The game picker now uses matching paper-sticker titles and illustrations for all six games.",
+      he:"לכל ששת המשחקים בבורר יש עכשיו כותרות ואיורים באותו סגנון של מדבקות נייר." },
+  ]},
+
   { v:"0.22.0", date:"2026-12-10", lines:[
     { kind:"rules",
       en:"Time Machine now has five rounds, each with a solution and scores to review before moving on.",

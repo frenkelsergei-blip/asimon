@@ -18,10 +18,10 @@
   const gameCovers = [
     { mode: "between", title: "/asimon-between-cover-title.webp", art: "/asimon-between-cover-art.webp" },
     { mode: "who", title: "/asimon-who-cover-title.webp", art: "/asimon-who-cover-art.webp" },
-    { mode: "grid" },
-    { mode: "confidence" },
-    { mode: "timeline" },
-    { mode: "auction" }
+    { mode: "grid", faces: ["frog", "robot", "boy"] },
+    { mode: "confidence", faces: ["grandma", "cat", "beanie"] },
+    { mode: "timeline", faces: ["astro", "grandpa", "fox"] },
+    { mode: "auction", faces: ["girl", "beard", "owl"] }
   ];
   const query = new URLSearchParams(location.search);
   const codeOf = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
@@ -159,7 +159,7 @@
         ${gameCovers.map(({ mode, title, art }) => `<button type="button" class="game-cover" data-game="${mode}"
           aria-label="${gameNames[mode]}" aria-pressed="${mode === selectedGame}">
           ${title ? `<img class="game-cover-title" src="${title}" alt=""><img class="game-cover-art" src="${art}" alt="">`
-            : `<span class="duel-cover-title">${gameNames[mode]}</span>${duelCoverArt(mode)}`}
+            : `<span class="game-title-sticker">${gameNames[mode]}</span>${gameCoverArt(mode)}`}
           <img class="game-cover-check" src="/asimon-cover-check.webp" alt="">
         </button>`).join("")}
       </div></div>
@@ -626,28 +626,24 @@
       ${content}${notice()}</section>`;
   }
 
-  function duelCoverArt(mode) {
-    if (mode === "timeline" || mode === "auction") {
-      const faces = mode === "timeline" ? ["astro", "grandma", "fox"] : ["boy", "beard", "owl"];
-      const labels = mode === "timeline" ? ["1903", "1969", "2001"] : ["3", "5", "7"];
-      return `<span class="duel-cover-art" aria-hidden="true" dir="ltr">
-        ${faces.map(face => `<span class="duel-cover-face">${photo(face, 72)}</span>`).join("")}
-        <span class="party-cover-art">${labels.map(label => `<i>${label}</i>`).join("")}</span>
-      </span>`;
-    }
-    const faces = mode === "grid" ? ["frog", "robot", "boy"] : ["grandma", "cat", "beanie"];
-    const gamePiece = mode === "grid"
-      ? '<span class="cover-grid-art"><i>×</i><i></i><i>○</i><i></i><i>×</i><i></i><i>○</i><i></i><i>×</i></span>'
-      : '<span class="cover-check-art"><i>✓</i><i>✓</i><i>×</i></span>';
+  function gameCoverArt(mode) {
+    const cover = gameCovers.find(item => item.mode === mode);
+    if (cover.art) return `<img src="${cover.art}" alt="">`;
+    const pieces = {
+      grid: '<span class="cover-piece cover-grid-art"><i>×</i><i></i><i>○</i><i></i><i>×</i><i></i><i>○</i><i></i><i>×</i></span>',
+      confidence: '<span class="cover-piece cover-check-art"><i><b>✓</b></i><i><b>✓</b></i><i><b>×</b></i></span>',
+      timeline: '<span class="cover-piece cover-timeline-art"><b>1903</b><b>1969</b><b>2001</b></span>',
+      auction: '<span class="cover-auction-art"><b>3</b><b>5</b><b>7</b></span>'
+    };
     return `<span class="duel-cover-art" aria-hidden="true" dir="ltr">
-      ${faces.map(face => `<span class="duel-cover-face">${photo(face, 72)}</span>`).join("")}
-      ${gamePiece}
+      ${cover.faces.map(face => `<span class="duel-cover-face">${photo(face, 72)}</span>`).join("")}
+      ${pieces[mode]}
     </span>`;
   }
 
   function duelHome(mode) {
     return withHeader(`<h1>${gameNames[mode]}</h1>
-      <div class="duel-hero card" data-game="${mode}">${duelCoverArt(mode)}</div>
+      <div class="duel-hero card" data-game="${mode}">${gameCoverArt(mode)}</div>
       <p>${duelDescriptions[mode]}</p>
       ${mode === "auction" ? "" : button("duel-quick", "חיפוש יריב") + button("duel-solo", "משחק לבד", "light")}
       ${button("create", mode === "auction" ? "פתיחת חדר" : "פתיחת חדר לחבר", mode === "auction" ? "" : "light")}${button("join", "הצטרפות בקוד", "plain")}
@@ -879,9 +875,8 @@
   }
 
   function quickLobby(state) {
-    const art = gameCovers.find(cover => cover.mode === state.mode).art;
     return withHeader(`<h1>${gameNames[state.mode]}</h1>
-      <div class="duel-hero card" data-game="${state.mode}">${art ? `<img src="${art}" alt="">` : duelCoverArt(state.mode)}</div>
+      <div class="duel-hero card" data-game="${state.mode}">${gameCoverArt(state.mode)}</div>
       <h2 role="status">מחפשים יריב…</h2><p>המשחק יתחיל כשיצטרף עוד שחקן.</p>
       ${button("switch-solo", "משחק לבד בינתיים", "light")}`, {
       header: "plain-head", layout: "duel-screen", footer: button("leave", "ביטול החיפוש", "plain")
