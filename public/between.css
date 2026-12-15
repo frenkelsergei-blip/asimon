@@ -1146,3 +1146,7 @@ button.timeline-card[aria-pressed="true"] { background-color: var(--yellow); }
 .auction-bids .button { min-height: 46px; padding: 4px; }
 .auction-verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .auction-wait { color: #503a28; }
+
+.trivia-why { display: block; margin-top: 3px; color: #32344c; font-size: .78rem; font-weight: 400; }
+.timeline-mine { display: block; margin-top: 3px; color: #6a2418; font-size: .8rem; font-weight: 700; }
+.timeline-mine[data-match="true"] { color: #1d6b45; }

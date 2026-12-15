@@ -36,6 +36,12 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.22.2", date:"2026-12-15", lines:[
+    { kind:"change",
+      en:"After a round of How Sure Are You? or Time Machine you can see what you picked next to the right answer, and why each player got their points.",
+      he:"אחרי סיבוב בכמה אתם בטוחים? או במכונת הזמן רואים מה בחרתם לצד התשובה הנכונה, ולמה כל שחקן קיבל את הנקודות שלו." },
+  ]},
+
   { v:"0.22.1", date:"2026-12-10", lines:[
     { kind:"change",
       en:"The game picker now uses matching paper-sticker titles and illustrations for all six games.",

@@ -5,6 +5,12 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.22.2 — 2026-12-15
+
+### Changed
+
+- After a round of How Sure Are You? or Time Machine you can see what you picked next to the right answer, and why each player got their points.
+
 ## 0.22.1 — 2026-12-10
 
 ### Changed
