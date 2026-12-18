@@ -5,6 +5,17 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.23.0 — 2026-12-18
+
+### Rules
+
+- In spoken Who Am I?, choose a familiar identity for the next guesser from ten names, and replace it without penalty during the first five seconds.
+- Three in a Row rooms admit two players, with solo play against the computer.
+
+### Changed
+
+- Round results identify your choices, the correct answers and the reason for each score, with clearer chronological directions and turn-only challenges in Knowledge Auction.
+
 ## 0.22.2 — 2026-12-15
 
 ### Changed

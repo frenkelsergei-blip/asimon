@@ -227,7 +227,7 @@ reports version, build, uptime and how many rooms are open.
 ## Trivia duel rooms
 
 The trivia games use the same room endpoints and seat tokens. Invitation
-rooms seat up to eight players. Quick rooms match two players by mode.
+rooms seat up to eight players, except Three in a Row which admits two. Quick rooms match two players by mode. In spoken Who Am I?, only the assigned chooser receives candidate identities in the selection phase; only the other players receive the chosen identity during the guessing phase. A replacement increments the turn attempt to reject stale actions.
 Knowledge Auction uses invitation rooms, with players speaking to one
 another outside the app. Solo and quick rooms and the newer trivia engines
 require a seat token to read state. In games with private submissions,

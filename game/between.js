@@ -56,7 +56,7 @@ function resetLobby(room, now) {
 
 function addPlayer(room, form, profile, now) {
   if (room.phase !== "lobby") throw new GameError("already_started");
-  if (room.players.length >= (room.format === "invite" ? 8 : 2)) throw new GameError("room_full");
+  if (room.players.length >= (room.format === "invite" && room.mode !== "grid" ? 8 : 2)) throw new GameError(room.mode === "grid" ? "grid_full" : "room_full");
   if (profile && room.players.some(player => player.user === profile.id)) throw new GameError("already_joined");
   const nameTaken = name => room.players.some(player => player.name.toLowerCase() === name.toLowerCase());
   let name = profile?.name || nickname(form.name);
@@ -255,7 +255,7 @@ function action(room, player, body, bank, now) {
     if (room.phase === "tighten" && room.players.length && room.players.every(candidate => !candidate.entry || candidate.entry.tier === 0 || candidate.entry.adjusted)) reveal(room, now);
     if (room.mode === "who" && room.phase !== "lobby") {
       if (room.players.length < 2) resetLobby(room, now);
-      else if (["who-ready", "who-active", "who-verify"].includes(room.phase) && who.current(room).id === player.id) who.nextTurn(room, now);
+      else if (["who-choose", "who-ready", "who-active", "who-verify"].includes(room.phase) && who.current(room).id === player.id) who.nextTurn(room, now, shuffle);
     }
   } else if (body.type === "mode" && room.phase === "lobby") {
     if (!["between", "who"].includes(body.mode)) throw new GameError("mode_invalid", 400);
@@ -264,21 +264,23 @@ function action(room, player, body, bank, now) {
     if (room.players.length < 2) throw new GameError("need_2");
     if (room.mode === "who") {
       who.deal(room, shuffle);
-      who.startTurn(room, now);
     } else {
       room.order = shuffle(room.players.map(candidate => candidate.id));
       offer(room, bank, now);
     }
-  } else if (["who-start", "who-solved", "who-missed", "who-hint", "who-continue"].includes(body.type)) {
-    if (room.mode !== "who" || !room.who || body.round !== room.round || body.turn !== room.who.index + 1) {
+  } else if (["who-choose", "who-pass", "who-start", "who-solved", "who-missed", "who-hint", "who-continue"].includes(body.type)) {
+    if (room.mode !== "who" || !room.who || body.round !== room.round || body.turn !== room.who.index + 1 || (body.attempt ?? 0) !== (room.who.attempt ?? 0)) {
       throw new GameError("wrong_phase");
     }
     const guessing = who.current(room).id === player.id;
-    if (body.type === "who-start" && room.phase === "who-ready" && guessing) who.startTurn(room, now);
+    if (body.type === "who-choose" && room.phase === "who-choose" && who.chooser(room)?.id === player.id &&
+        room.who.options.includes(body.identity)) who.choose(room, body.identity, now);
+    else if (body.type === "who-pass" && !guessing && who.canPass(room, now)) who.pass(room);
+    else if (body.type === "who-start" && room.phase === "who-ready" && guessing) who.startTurn(room, now);
     else if (body.type === "who-solved" && !guessing && ["who-active", "who-verify"].includes(room.phase)) who.finishTurn(room, now, true);
     else if (body.type === "who-missed" && !guessing && room.phase === "who-verify") who.finishTurn(room, now, false);
     else if (body.type === "who-hint" && room.phase === "who-active" && guessing && now < room.deadline) who.useHint(room, player, shuffle);
-    else if (body.type === "who-continue" && room.phase === "who-turn-result") who.nextTurn(room, now);
+    else if (body.type === "who-continue" && room.phase === "who-turn-result") who.nextTurn(room, now, shuffle);
     else throw new GameError("wrong_phase");
   } else if (body.type === "who-next" && room.phase === "who-reveal" && body.round === room.round) {
     room.gameId = randomUUID();
@@ -327,7 +329,7 @@ function view(room, player, now) {
   };
   if (room.mode === "auction") return auction.view(room, state, player);
   if (duel.usesRoom(room)) return duel.view(room, state, player, now);
-  if (room.mode === "who") return { ...state, ...who.view(room, player) };
+  if (room.mode === "who") return { ...state, ...who.view(room, player, now) };
   if (room.phase === "topic") state.choices = room.choices.map(key => ({ key, name: topics[key] || "החדר שלנו" }));
   if (room.question) {
     const { prompt, unit, widths, topic, answer, note, hint } = room.question;

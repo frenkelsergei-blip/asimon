@@ -82,11 +82,14 @@ function checkWhoSmallRooms() {
       const body = { round: 1, turn: i + 1 };
       const now = i * 60_000;
       const act = (player, type, time = now) => engine.action(room, player, { type, ...body }, null, time);
-      if (i > 0) {
-        assert.equal(room.phase, "who-ready");
-        assert.equal(room.deadline, null);
-        act(actor, "who-start");
-      }
+      assert.equal(room.phase, "who-choose");
+      assert.equal(room.deadline, null);
+      const options = engine.view(room, witness, now).options;
+      assert.equal(options.length, 10);
+      assert.equal(engine.view(room, actor, now).options, undefined);
+      assert.equal(engine.view(room, null, now).options, undefined);
+      assert.throws(() => engine.action(room, actor, { type: "who-choose", ...body, identity: options[0] }, null, now), /wrong_phase/);
+      engine.action(room, witness, { type: "who-choose", ...body, identity: options[0] }, null, now);
       assert.equal(room.phase, "who-active");
       assert.equal(engine.view(room, actor, now).turn.id, actor.id);
       assert.equal(room.deadline, now + 60_000);
@@ -123,6 +126,8 @@ function checkWhoLateConfirmation() {
   const [actor, witness] = room.players;
   const act = (player, type, now, turn = 1) => engine.action(room, player, { type, round: 1, turn }, null, now);
   act(actor, "start", 0);
+  const options = engine.view(room, witness, 0).options;
+  engine.action(room, witness, { type: "who-choose", round: 1, turn: 1, identity: options[0] }, null, 0);
   act(actor, "who-hint", 10_000);
   assert.throws(() => act(witness, "who-missed", 59_999), /wrong_phase/);
   assert.equal(engine.advance(room, null, 60_000), true);
@@ -137,13 +142,40 @@ function checkWhoLateConfirmation() {
   assert.equal(engine.view(room, actor, 61_000).turn.elapsed, 60_000);
   assert.throws(() => act(witness, "who-missed", 61_000), /wrong_phase/);
   act(witness, "who-continue", 61_000);
-  act(witness, "who-start", 62_000, 2);
+  engine.action(room, actor, { type: "who-choose", round: 1, turn: 2, identity: engine.view(room, actor, 62_000).options[0] }, null, 62_000);
   assert.throws(() => act(actor, "who-missed", 62_000, 1), /wrong_phase/);
   engine.advance(room, null, 122_000);
   act(actor, "who-missed", 122_000, 2);
   act(actor, "who-continue", 122_000, 2);
   assert.deepEqual(room.who.placements.map(({ elapsed, points }) => ({ elapsed, points })), [{ elapsed: 60_000, points: 2 }]);
   assert.deepEqual(engine.view(room, actor, 122_000).missed.map(({ id }) => id), [witness.id]);
+}
+
+function checkWhoPass() {
+  const room = engine.makeRoom("PASS", 0, "who");
+  engine.addPlayer(room, { name: "א" }, null, 0);
+  engine.addPlayer(room, { name: "ב" }, null, 0);
+  const [actor, witness] = room.players;
+  const action = (player, type, now, extra = {}) => engine.action(room, player, { type, round: 1, turn: 1, ...extra }, null, now);
+  action(actor, "start", 0);
+  const first = engine.view(room, witness, 0).options[0];
+  action(witness, "who-choose", 1000, { identity: first });
+  assert.equal(engine.view(room, actor, 1000).canPass, undefined);
+  assert.equal(engine.view(room, witness, 5999).canPass, true);
+  assert.throws(() => action(witness, "who-pass", 6000), /wrong_phase/);
+  action(actor, "who-hint", 2000);
+  action(witness, "who-pass", 3000);
+  assert.equal(room.phase, "who-choose");
+  assert.equal(room.who.results.length, 0);
+  assert.equal(room.who.usedHints[actor.id], undefined);
+  const options = engine.view(room, witness, 3000).options;
+  assert.equal(options.length, 9);
+  assert.ok(!options.includes(first));
+  action(witness, "who-choose", 4000, { identity: options[0], attempt: 1 });
+  assert.equal(room.deadline, 64000);
+  assert.throws(() => action(witness, "who-solved", 4500), /wrong_phase/);
+  action(witness, "who-solved", 5000, { attempt: 1 });
+  assert.equal(room.who.results[0].elapsed, 1000);
 }
 
 function checkHintRotation() {
@@ -165,6 +197,7 @@ async function main() {
   compareGolfGuesses();
   checkWhoSmallRooms();
   checkWhoLateConfirmation();
+  checkWhoPass();
   checkHintRotation();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "asimon-between-"));
   const realFetch = global.fetch;
@@ -222,12 +255,16 @@ async function main() {
       assert.equal(whoState.turn.identity, undefined);
       assert.equal(whoState.turn.number, i + 1);
       await whoAction(witness, "who-start", fields, 409);
-      if (i > 0) assert.equal(whoState.phase, "who-ready");
-      const active = i === 0 ? whoState : await whoAction(actor, "who-start", fields);
+      assert.equal(whoState.phase, "who-choose");
+      const candidates = (await call(whoRoom, undefined, { seat: witness })).options;
+      assert.equal(candidates.length, 10);
+      assert.equal((await call(whoRoom, undefined, { seat: actor })).options, undefined);
+      await whoAction(witness, "who-choose", { ...fields, identity: candidates[0] });
+      const active = await call(whoRoom, undefined, { seat: actor });
       assert.equal(active.phase, "who-active");
       assert.equal(active.turn.id, active.me);
       assert.equal(active.turn.identity, undefined);
-      assert.equal(active.deadline - active.now, 60_000);
+      assert.ok(active.deadline - active.now > 59_000 && active.deadline - active.now <= 60_000);
       if (i === 0) await whoAction(actor, "who-start", fields, 409);
       const seeCard = await call(whoRoom, undefined, { seat: witness });
       assert.equal(seeCard.phase, "who-active");

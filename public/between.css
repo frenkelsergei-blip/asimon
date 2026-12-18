@@ -1150,3 +1150,16 @@ button.timeline-card[aria-pressed="true"] { background-color: var(--yellow); }
 .trivia-why { display: block; margin-top: 3px; color: #32344c; font-size: .78rem; font-weight: 400; }
 .timeline-mine { display: block; margin-top: 3px; color: #6a2418; font-size: .8rem; font-weight: 700; }
 .timeline-mine[data-match="true"] { color: #1d6b45; }
+
+.who-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.who-options .button { min-height: 52px; padding: 8px; font-size: 1rem; overflow-wrap: anywhere; }
+.duel-answers button[data-grid-answer] small { display: block; font-size: .82rem; }
+.timeline-endpoint { display: block; text-align: center; background: #dce9ff; padding: 8px; border-radius: 9px; }
+.timeline-comparison { padding: 12px; text-align: start; }
+.timeline-comparison h2 { font-size: 1.1rem; }
+.timeline-comparison ol { margin: 8px 0 0; padding-inline-start: 22px; }
+.timeline-comparison li { padding: 5px 0; }
+.timeline-comparison small { display: block; color: #254d73; }
+
+#who-pass[hidden], #grid-player-limit[hidden] { display: none; }
+#who-pass { min-height: 44px; background: #ffdf85; }

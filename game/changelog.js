@@ -36,6 +36,18 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.23.0", date:"2026-12-18", lines:[
+    { kind:"rules",
+      en:"In spoken Who Am I?, choose a familiar identity for the next guesser from ten names, and replace it without penalty during the first five seconds.",
+      he:"במי אני? בחדר בוחרים למנחש דמות מוכרת מתוך עשרה שמות, ואפשר להחליף אותה בלי קנס בחמש השניות הראשונות." },
+    { kind:"rules",
+      en:"Three in a Row rooms admit two players, with solo play against the computer.",
+      he:"בשלוש בשורה אפשר לשחק בחדר של שני שחקנים או לבד נגד המחשב." },
+    { kind:"change",
+      en:"Round results identify your choices, the correct answers and the reason for each score, with clearer chronological directions and turn-only challenges in Knowledge Auction.",
+      he:"תוצאות הסיבובים מבהירות מה בחרתם, מה נכון ואיך נקבע הניקוד, עם כיוון סידור ברור במכונת הזמן ותור האתגר במכרז ידע." },
+  ]},
+
   { v:"0.22.2", date:"2026-12-15", lines:[
     { kind:"change",
       en:"After a round of How Sure Are You? or Time Machine you can see what you picked next to the right answer, and why each player got their points.",

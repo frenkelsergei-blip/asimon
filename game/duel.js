@@ -148,7 +148,7 @@ function resolveGrid(room, pick, now) {
   }
   duel.results = { pick, correct };
   room.phase = "grid-reveal";
-  room.deadline = now + 3_500;
+  room.deadline = now + 8_000;
 }
 
 function playBot(room, shuffle, now) {
@@ -190,7 +190,7 @@ function revealConfidence(room, now) {
     return events ? { ...result, name: player.name, face: player.face, total: player.score } : result;
   });
   room.phase = "confidence-reveal";
-  room.deadline = events ? null : now + 6_000;
+  room.deadline = events ? null : now + 12_000;
 }
 
 function roundWinners(results) {
@@ -287,6 +287,7 @@ function action(room, player, body, shuffle, now) {
   } else if (type === "start" && room.phase === "lobby" && room.format === "invite") {
     if (player.id !== room.host) return "host_only";
     if (room.players.length < 2) return "need_2";
+    if (room.mode === "grid" && room.players.length !== 2) return "grid_full";
     start(room, shuffle, now);
   } else if (type === "again" && room.phase === "duel-over" &&
     (room.format === "solo" || room.format === "invite" && room.mode === "timeline")) {

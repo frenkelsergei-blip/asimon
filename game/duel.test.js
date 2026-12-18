@@ -246,11 +246,11 @@ async function main() {
     assert.equal(groupReveal.results.length, 8);
 
     const teamHost = await create("grid", "invite");
-    const teamSeats = [teamHost];
-    for (let i = 1; i < 4; i++) teamSeats.push(await request("/join", { body: { code: teamHost.code } }));
+    const teamGuest = await request("/join", { body: { code: teamHost.code } });
+    await request("/join", { body: { code: teamHost.code }, status: 409 });
     state = await advance(await act(teamHost, { type: "start" }), teamHost);
     const players = new Map();
-    for (const seat of teamSeats) players.set((await view(seat)).me, seat);
+    for (const seat of [teamHost, teamGuest]) players.set((await view(seat)).me, seat);
     const turns = [];
     for (const cell of [0, 3, 1, 4, 2]) {
       const actorSeat = players.get(state.actor);
@@ -259,7 +259,7 @@ async function main() {
       const reveal = await act(actorSeat, { type: "grid-answer", round: state.round, pick: correct(question.question)[0] });
       state = await advance(reveal, actorSeat);
     }
-    assert.equal(new Set(turns.slice(0, 4)).size, 4, "both teams rotate through their players");
+    assert.equal(new Set(turns.slice(0, 4)).size, 2);
     assert.deepEqual(state.winners, state.teams[0]);
 
     const whoSolo = await create("who", "solo");
@@ -416,6 +416,7 @@ async function main() {
       await act(bidder, { type: "auction-bid", amount: 99, round }, 400);
       const bid = await act(bidder, { type: "auction-bid", amount: 3, round });
       const challenger = auctionPlayers.get(bid.actor);
+      await act(bidder, { type: "auction-challenge", round }, 409);
       const ready = round % 2 ? await act(challenger, { type: "auction-challenge", round }) : await advance(bid, bidder);
       assert.equal(ready.phase, "auction-ready");
       assert.equal(ready.speaker, bid.me);
@@ -503,7 +504,7 @@ async function main() {
         const actor = state.turn.id === hostId ? spoken : witness;
         const judge = actor === spoken ? witness : spoken;
         const fields = { round, turn };
-        if (state.phase === "who-ready") await act(actor, { ...fields, type: "who-start" });
+        await act(judge, { ...fields, type: "who-choose", identity: (await view(judge)).options[0] });
         now += actor === spoken ? 2_000 : 4_000;
         await act(judge, { ...fields, type: "who-solved" });
         state = await act(judge, { ...fields, type: "who-continue" });
@@ -528,7 +529,7 @@ async function main() {
     assert.deepEqual(nextWeek.challenges.map(({ progress }) => progress), [0, 0, 0]);
     assert.deepEqual(nextWeek.progression, stats.progression, "earned XP survives a reset");
 
-    console.log("Trivia: matchmaking, play modes, private answers, rotating teams and online progression passed.");
+    console.log("Trivia: matchmaking, play modes, private answers, two-player rooms and online progression passed.");
   } finally {
     Date.now = originalNow;
     fs.rmSync(tmp, { recursive: true, force: true });

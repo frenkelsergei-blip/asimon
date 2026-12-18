@@ -7,19 +7,55 @@ const turnMs = 60_000;
 
 function deal(room, shuffle) {
   const previous = room.who;
-  const deck = previous?.deck || [];
-  if (deck.length < room.players.length) {
-    const excluded = new Set([...deck, ...Object.values(previous?.cards || {})]);
-    deck.push(...shuffle(identities.filter(identity => !excluded.has(identity))));
-  }
-  const cards = Object.fromEntries(room.players.map(player => [player.id, deck.shift()]));
+  const deck = previous?.deck || shuffle(identities);
   const seats = room.players.map(({ id, name, face }) => ({ id, name, face }));
   const first = room.round % seats.length;
   const order = seats.slice(first).concat(seats.slice(0, first));
-  room.who = { cards, deck, usedHints: {}, order, index: 0, results: [], placements: [],
-    places: Math.min(3, order.length - 1) };
+  room.who = { cards: {}, deck, usedHints: {}, order, index: 0, results: [], placements: [],
+    places: Math.min(3, order.length - 1), attempt: 0, discarded: Object.values(previous?.cards || {}) };
   room.round++;
-  room.phase = "who-ready";
+  prepareTurn(room, shuffle);
+}
+
+function chooser(room) {
+  const { order, index } = room.who;
+  return order.slice(index + 1).concat(order.slice(0, index))
+    .find(seat => room.players.some(player => player.id === seat.id));
+}
+
+function prepareTurn(room, shuffle) {
+  const play = room.who;
+  if (play.deck.length < 10) {
+    const excluded = new Set([...play.deck, ...Object.values(play.cards), ...(play.discarded || [])]);
+    play.deck.push(...shuffle(identities.filter(identity => !excluded.has(identity))));
+  }
+  play.options = shuffle(play.deck).slice(0, 10);
+  play.attempt = 0;
+  room.phase = "who-choose";
+  room.deadline = null;
+}
+
+function choose(room, identity, now) {
+  const play = room.who;
+  play.cards[current(room).id] = identity;
+  play.deck.splice(play.deck.indexOf(identity), 1);
+  play.options = play.options.filter(option => option !== identity);
+  startTurn(room, now);
+}
+
+function canPass(room, now) {
+  return room.phase === "who-active" && now < room.deadline &&
+    now < room.deadline - turnMs + 5_000 && Boolean(room.who.options?.length);
+}
+
+function pass(room) {
+  const play = room.who;
+  play.discarded.push(play.cards[current(room).id]);
+  delete play.cards[current(room).id];
+  delete play.usedHints[current(room).id];
+  play.attempt++;
+  room.phase = "who-choose";
+  room.deadline = null;
 }
 
 function useHint(room, player, shuffle) {
@@ -59,13 +95,13 @@ function finishTurn(room, now, solved) {
   room.phase = "who-turn-result";
 }
 
-function nextTurn(room, now) {
+function nextTurn(room, now, shuffle) {
   const { order, results } = room.who;
   const index = order.findIndex((seat, i) => i > room.who.index && room.players.some(player => player.id === seat.id));
   room.deadline = null;
   if (index !== -1) {
     room.who.index = index;
-    room.phase = "who-ready";
+    prepareTurn(room, shuffle);
     return;
   }
   const ranked = results.filter(turn => turn.elapsed !== null)
@@ -82,15 +118,21 @@ function nextTurn(room, now) {
   room.finishedAt = now;
 }
 
-function view(room, player) {
+function view(room, player, now) {
   if (!room.who) return {};
   const { cards, usedHints, order, index, results, placements, places } = room.who;
   if (room.phase === "who-reveal") {
     return { places, placements: placements.map(row => player ? { ...row, identity: cards[row.id] } : row),
-      missed: results.filter(turn => turn.elapsed === null) };
+      missed: results.filter(turn => turn.elapsed === null).map(row => player ? { ...row, identity: cards[row.id] } : row) };
   }
   const seat = current(room);
   const result = { turn: { ...seat, number: index + 1, total: order.length } };
+  result.turn.attempt = room.who.attempt ?? 0;
+  if (room.phase === "who-choose") {
+    result.turn.chooser = chooser(room)?.id;
+    if (player?.id === result.turn.chooser) result.options = room.who.options;
+  }
+  if (canPass(room, now) && player && player.id !== seat.id) result.canPass = true;
   if (room.phase === "who-turn-result") {
     result.turn.elapsed = results.at(-1).elapsed;
     result.turn.hasNext = order.slice(index + 1).some(next => room.players.some(member => member.id === next.id));
@@ -103,4 +145,4 @@ function view(room, player) {
   return result;
 }
 
-module.exports = { deal, current, startTurn, useHint, expireTurn, finishTurn, nextTurn, view };
+module.exports = { deal, current, chooser, choose, canPass, pass, startTurn, useHint, expireTurn, finishTurn, nextTurn, view };
