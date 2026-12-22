@@ -2,6 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { groups, pairs } = require("./duel-facts");
+const families = require("./duel-families");
 
 function order(options, seed) {
   return options.map(option => ({
@@ -33,7 +34,7 @@ const categories = {};
 const confidence = [];
 for (const topic of Object.keys(groups)) {
   const cards = categories[topic] = [];
-  for (const [prompt, choices, oneAnswer = true] of groups[topic]) {
+  for (const [prompt, choices, oneAnswer = true] of [...groups[topic], families[topic]]) {
     const labels = choices.map(([label]) => label);
     for (const [label, multiPrompt, members] of choices) {
       const right = members.split("|");

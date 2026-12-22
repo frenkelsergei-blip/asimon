@@ -19,7 +19,7 @@ function nextRound(room, now) {
   const order = auction.order.slice(start + 1).concat(auction.order.slice(0, start + 1));
   auction.opener = order.find(id => room.players.some(player => player.id === id));
   room.round++;
-  Object.assign(auction, { actor: auction.opener, bid: null, speaker: null, challenger: null, result: null });
+  Object.assign(auction, { actor: auction.opener, bid: null, speaker: null, challenger: null, automatic: false, substitute: null, result: null });
   room.phase = "auction-bidding";
   room.deadline = now + 18_000;
 }
@@ -48,7 +48,7 @@ function judge(room, success) {
   const { speaker, challenger } = room.auction;
   const winner = room.players.find(player => player.id === (success ? speaker : challenger));
   if (winner) winner.score++;
-  room.auction.result = { success, winner: winner?.id ?? null };
+  room.auction.result = { success, judgedBy: room.players.find(p => p.id === referee(room))?.name, winner: winner?.id ?? null };
   room.phase = "auction-result";
   room.deadline = null;
 }
@@ -62,9 +62,14 @@ function skip(room) {
 function advance(room, now) {
   if (room.deadline === null || now < room.deadline) return false;
   if (room.phase === "auction-bidding") {
-    if (room.auction.bid) challenge(room, room.auction.actor, now);
-    else skip(room);
-  } else if (["auction-speaking", "auction-ready"].includes(room.phase)) {
+    if (room.auction.bid) {
+      room.auction.automatic = true;
+      challenge(room, room.auction.actor, now);
+    } else skip(room);
+  } else if (room.phase === "auction-ready") {
+    room.phase = "auction-speaking";
+    room.deadline = now + 20_000;
+  } else if (room.phase === "auction-speaking") {
     room.phase = "auction-judge";
     room.deadline = null;
   } else return false;
@@ -72,8 +77,16 @@ function advance(room, now) {
   return true;
 }
 
+function referee(room) {
+  const { speaker, challenger } = room.auction;
+  if (!speaker) return null;
+  const substitute = room.players.find(p => p.id === room.auction.substitute);
+  if (substitute) return substitute.id;
+  return room.players.find(p => p.id !== speaker && p.id !== challenger)?.id ?? challenger;
+}
+
 function canJudge(room, player) {
-  return Boolean(player && room.auction && player.id !== room.auction.speaker);
+  return room.phase === "auction-judge" && player?.id === referee(room);
 }
 
 function action(room, player, body, shuffle, now) {
@@ -106,12 +119,14 @@ function action(room, player, body, shuffle, now) {
     room.deadline = now + 12_000;
   } else if (type === "auction-challenge" && room.phase === "auction-bidding" && play.actor === player.id && play.bid) {
     challenge(room, player.id, now);
+  } else if (type === "auction-skip" && canSkipStalled(room, player, now)) {
+    skip(room);
   } else if (type === "auction-skip" && room.phase === "auction-bidding" && hosting && !play.bid) {
     skip(room);
-  } else if (type === "auction-speak" && room.phase === "auction-ready" && (play.speaker === player.id || hosting)) {
+  } else if (type === "auction-speak" && room.phase === "auction-ready" && play.speaker === player.id) {
     room.phase = "auction-speaking";
     room.deadline = now + 20_000;
-  } else if (type === "auction-finished" && room.phase === "auction-speaking" && (play.speaker === player.id || hosting)) {
+  } else if (type === "auction-finished" && room.phase === "auction-speaking" && play.speaker === player.id) {
     room.phase = "auction-judge";
     room.deadline = null;
   } else if (type === "auction-judge" && room.phase === "auction-judge" && canJudge(room, player)) {
@@ -123,12 +138,17 @@ function action(room, player, body, shuffle, now) {
   room.changedAt = now;
 }
 
+function canSkipStalled(room, player, now) {
+  return room.phase === "auction-judge" && player?.id === room.host &&
+    room.players.some(p => p.id === referee(room) && now - p.lastSeen > 24_000);
+}
+
 function view(room, state, player) {
   const auction = room.auction;
   if (!auction) return state;
   const { actor, bid, speaker, challenger, result, winners } = auction;
   return { ...state, roundCount, actor, bid, speaker, challenger, result, winners, canJudge: canJudge(room, player),
-    theme: auction.themes[room.round - 1] };
+    canSkipStalled: canSkipStalled(room, player, state.now), automatic: auction.automatic, referee: referee(room), theme: auction.themes[room.round - 1] };
 }
 
-module.exports = { action, advance, view };
+module.exports = { action, advance, view, referee };

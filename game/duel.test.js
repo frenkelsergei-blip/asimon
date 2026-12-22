@@ -244,6 +244,7 @@ async function main() {
     const groupReveal = await act(groupSeats.at(-1), { type: "confidence-answer", round: state.round, picks: [] });
     assert.equal(groupReveal.phase, "confidence-reveal");
     assert.equal(groupReveal.results.length, 8);
+    assert.equal(groupReveal.results.at(-1).timedOut, false, "an explicit skip is a submission");
 
     const teamHost = await create("grid", "invite");
     const teamGuest = await request("/join", { body: { code: teamHost.code } });
@@ -323,6 +324,7 @@ async function main() {
     const timelineReveal = await advance(beforeDeadline, historyHost);
     assert.equal(timelineReveal.phase, "confidence-reveal");
     assert.deepEqual(timelineReveal.results.map(row => row.points), [6, 5, 0, 0]);
+    assert.deepEqual(timelineReveal.results.map(row => row.timedOut), [false, false, false, true]);
     assert.ok(timelineReveal.question.events.every(event => dates.get(event.title) === event.year));
     assert.deepEqual(timelineReveal.roundWinners, [timelineReveal.me]);
     assert.equal(timelineReveal.deadline, null);
@@ -420,13 +422,16 @@ async function main() {
       const ready = round % 2 ? await act(challenger, { type: "auction-challenge", round }) : await advance(bid, bidder);
       assert.equal(ready.phase, "auction-ready");
       assert.equal(ready.speaker, bid.me);
-      const speaking = await act(bidder, { type: "auction-speak", round });
+      const speaking = round === 2 ? await advance(ready, bidder) : await act(bidder, { type: "auction-speak", round });
       assert.equal(speaking.phase, "auction-speaking");
       assert.equal(speaking.deadline - now, 20_000);
       const judging = round % 2 ? await act(bidder, { type: "auction-finished", round }) : await advance(speaking, challenger);
       assert.equal(judging.phase, "auction-judge");
       await act(bidder, { type: "auction-judge", success: true, round }, 409);
-      const judged = await act(challenger, { type: "auction-judge", success: round % 2 === 1, round });
+      await act(challenger, { type: "auction-judge", success: false, round }, 409);
+      const referee = auctionPlayers.get(judging.referee);
+      assert.ok(referee && referee !== bidder && referee !== challenger);
+      const judged = await act(referee, { type: "auction-judge", success: round % 2 === 1, round });
       assert.equal(judged.result.winner, round % 2 ? ready.speaker : ready.challenger);
       await act(challenger, { type: "auction-judge", success: true, round }, 409);
       state = await act(auctionPlayers.get(judged.host), { type: "auction-next", round });

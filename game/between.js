@@ -97,6 +97,21 @@ function refreshPlayer(room, player, now) {
     room.host = player.id;
     dirty = true;
   }
+  // Keep the new judge until the next turn, even when the old phone reconnects.
+  const spoken = room.mode === "who" && room.who && room.phase !== "who-reveal";
+  const bidding = room.mode === "auction" && ["auction-ready", "auction-speaking", "auction-judge"].includes(room.phase);
+  if (spoken || bidding) {
+    const judge = spoken ? who.chooser(room)?.id : auction.referee(room);
+    const excluded = spoken ? [who.current(room).id] : [room.auction.speaker, room.auction.challenger];
+    if (room.players.some(p => p.id === judge && now - p.lastSeen > 24_000)) {
+      const backup = room.players.find(p => !excluded.includes(p.id) && now - p.lastSeen <= 24_000);
+      if (backup) {
+        const play = spoken ? room.who : room.auction;
+        play.substitute = backup.id;
+        dirty = true;
+      }
+    }
+  }
   return dirty;
 }
 
@@ -273,14 +288,15 @@ function action(room, player, body, bank, now) {
       throw new GameError("wrong_phase");
     }
     const guessing = who.current(room).id === player.id;
-    if (body.type === "who-choose" && room.phase === "who-choose" && who.chooser(room)?.id === player.id &&
+    const judging = who.chooser(room)?.id === player.id;
+    if (body.type === "who-choose" && room.phase === "who-choose" && judging &&
         room.who.options.includes(body.identity)) who.choose(room, body.identity, now);
-    else if (body.type === "who-pass" && !guessing && who.canPass(room, now)) who.pass(room);
+    else if (body.type === "who-pass" && judging && who.canPass(room, now)) who.pass(room);
     else if (body.type === "who-start" && room.phase === "who-ready" && guessing) who.startTurn(room, now);
-    else if (body.type === "who-solved" && !guessing && ["who-active", "who-verify"].includes(room.phase)) who.finishTurn(room, now, true);
-    else if (body.type === "who-missed" && !guessing && room.phase === "who-verify") who.finishTurn(room, now, false);
+    else if (body.type === "who-solved" && judging && ["who-active", "who-verify"].includes(room.phase)) who.finishTurn(room, now, true);
+    else if (body.type === "who-missed" && judging && room.phase === "who-verify") who.finishTurn(room, now, false);
     else if (body.type === "who-hint" && room.phase === "who-active" && guessing && now < room.deadline) who.useHint(room, player, shuffle);
-    else if (body.type === "who-continue" && room.phase === "who-turn-result") who.nextTurn(room, now, shuffle);
+    else if (body.type === "who-continue" && judging && room.phase === "who-turn-result") who.nextTurn(room, now, shuffle);
     else throw new GameError("wrong_phase");
   } else if (body.type === "who-next" && room.phase === "who-reveal" && body.round === room.round) {
     room.gameId = randomUUID();

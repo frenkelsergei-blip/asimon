@@ -5,6 +5,20 @@ The table below covers the classic word game.
 
 ## Trivia duels
 
+The picker offers a short description and full instructions. Every invitation lobby
+shows a reminder, expandable rules, a native share action when supported, and an
+explicit copy action. Invitation metadata identifies the game before JavaScript loads.
+Answers are personal by default. Other players’ picks are in a separate disclosure,
+and a timeout is distinct from an explicit skip.
+
+In spoken Who Am I? the chooser controls replacement, judgment and continuation.
+In Knowledge Auction only the speaker can start early or finish the answer.
+Preparation expiry starts a full 20-second answer window. Only a neutral judge
+may rule, except in a two-player room where the challenger judges. After 24 seconds
+without contact an eligible connected player can take over judging for the rest of
+the turn. When no auction judge is available the host can skip without awarding points.
+
+
 | feature | where | held by |
 |---|---|---|
 | Full-height mobile game picker with six illustrated covers, swipe and direct carousel controls | `public/between.js`, `public/between.css` | responsive browser check |

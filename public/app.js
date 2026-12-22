@@ -105,7 +105,7 @@ const L = {
     hw_s3:"משפט אחד. פעם אחת.", hw_s3d:"תשעים שניות על השעון. אסור לומר את המילה, ואסור לחזור על המשפט.",
     hw_s4:"מי שקולט — לוחץ", hw_s4d:"לוחצים על הכפתור האדום ואומרים בקול. צדקתם? צברתם. טעיתם? יורדת נקודה ואתם בחוץ עד סוף הסבב.",
     hw_when_k:"מתי הכי כדאי שיקלטו",
-    hw_b1:"מיד", hw_b1d:"הנותן לוקח 1", hw_b2:"באמצע", hw_b2d:"שווי המילה", hw_b3:"ברגע האחרון", hw_b3d:"שווי המילה +1",
+    hw_b1:"מיד", hw_b1d:"הנותן לוקח 1", hw_b2:"באמצע", hw_b2d:"שווי המילה", hw_b3:"ברגע האחרון", hw_b3d:"שווי המילה \u2066+1\u2069",
     hw_when_d:"אף אחד לא קלט? הנותן לא מקבל כלום. לכן רמז מעורפל מדי מסוכן בדיוק כמו רמז ברור מדי — צריך לכוון לשנייה האחרונה, לא אחריה.",
     hw_score_k:"מי מקבל מה",
     hw_p1:"הקולט", hw_p1d:"מקבל את שווי המילה במלואו, בלי קשר לתזמון.",
@@ -1463,7 +1463,7 @@ function vReveal(s){
         (row.why.length ? '<span class="dt">'+row.why.join(" · ")+'</span>' : '')+
         (steps > 0 && !s.winner ? '<span class="earned-steps">'+(steps === 1 ? t("earned_step") : t("earned_steps", steps))+'</span>' : '')+'</span>'+
         '<span class="pt '+(row.pts>0?"":(row.pts<0?"neg":"zero"))+'">'+
-        (row.pts>0?"+"+row.pts:String(row.pts))+'</span></div>';
+        '<bdi dir="ltr">'+(row.pts>0?"+"+row.pts:String(row.pts))+'</bdi></span></div>';
     }).join("")+'</div></section>'+
     '<section class="result-positions"><p class="kicker">'+(moves && !s.winner ? t("positions_before") : t("positions_now"))+'</p>'+
     trackBlock(s)+'</section>'+errBox()+'<div class="grow"></div>'+

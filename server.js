@@ -609,7 +609,24 @@ const server = http.createServer(async (req, res) => {
          fresh, because it is what names the build everything else comes from */
       let cache = "no-store";
       if(ext === ".html"){
-        body = Buffer.from(shell(data.toString("utf8"), currentBuild()), "utf8");
+        let html = data.toString("utf8");
+        if (file === "/between.html") {
+          const pages = new Map([
+            ["/games", "כל המשחקים"], ["/between", "בין לבין"], ["/between/tv", "מסך משותף"],
+            ["/who", "מי אני?"], ["/grid", "שלוש בשורה"], ["/confidence", "כמה אתם בטוחים?"],
+            ["/timeline", "מכונת הזמן"], ["/auction", "מכרז ידע"]
+          ]);
+          const name = pages.get(p.replace(/\/$/, "")) || "בין לבין";
+          const title = "אסימון · " + name;
+          const description = url.searchParams.has("room") ? "הצטרפו לחדר של " + name + " באסימון" : "משחקים יחד בטלפון עם משפחה וחברים";
+          html = html.replace("<title>אסימון</title>", `<title>${title}</title>
+<meta property="og:site_name" content="אסימון">
+<meta property="og:title" content="${title}">
+<meta property="og:type" content="website">
+<meta property="og:description" content="${description}">
+<meta name="description" content="${description}">`);
+        }
+        body = Buffer.from(shell(html, currentBuild()), "utf8");
       } else if(url.searchParams.get("v") && url.searchParams.get("v") === currentBuild()){
         /* asked for by build: that exact bytes will never change under that
            address, so a phone on a thin connection may keep it */

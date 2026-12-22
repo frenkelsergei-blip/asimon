@@ -5,6 +5,20 @@ game itself shows under the version at the foot of the first screen.
 
 Generated from `game/changelog.js` by `npm run release` — edit that file, not this one.
 
+## 0.24.0 — 2026-12-22
+
+### Added
+
+- Share room invitations from your phone, read the rules in the lobby and play new questions in all six games.
+
+### Rules
+
+- One player judges each spoken turn. In Knowledge Auction, the speaking clock starts automatically when preparation ends.
+
+### Changed
+
+- Your answers and score are easier to spot, with clearer turn instructions and timeline labels.
+
 ## 0.23.0 — 2026-12-18
 
 ### Rules

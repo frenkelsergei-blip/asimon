@@ -81,6 +81,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       await wait(REMOTE ? 2000 : 100);          /* a sleeping host takes a while */
     }
 
+    for (const [route, name] of Object.entries({ games: "כל המשחקים", between: "בין לבין", who: "מי אני?",
+      grid: "שלוש בשורה", confidence: "כמה אתם בטוחים?", timeline: "מכונת הזמן", auction: "מכרז ידע" })) {
+      const html = await (await fetch(BASE + "/" + route + "?room=TEST")).text();
+      ok(html.includes(`<title>אסימון · ${name}</title>`), "missing title for " + route);
+      ok(html.includes(`property="og:title" content="אסימון · ${name}"`), "wrong share preview for " + route);
+    }
+
     const dana  = new Phone("Dana");
     const savta = new Phone("Savta");
     const ilan  = new Phone("Ilan");

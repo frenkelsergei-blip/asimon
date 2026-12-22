@@ -36,6 +36,18 @@ const RANK = { patch:0, minor:1, major:2 };
 
 const RELEASES = [
 
+  { v:"0.24.0", date:"2026-12-22", lines:[
+    { kind:"rules",
+      en:"One player judges each spoken turn. In Knowledge Auction, the speaking clock starts automatically when preparation ends.",
+      he:"במי אני? ובמכרז ידע יש שופט אחד בכל תור. במכרז שעון המענה מתחיל אוטומטית בתום ההכנה." },
+    { kind:"new",
+      en:"Share room invitations from your phone, read the rules in the lobby and play new questions in all six games.",
+      he:"אפשר לשתף הזמנה מהטלפון, לקרוא את הכללים בחדר ולשחק בתוכן חדש בכל ששת המשחקים." },
+    { kind:"change",
+      en:"Your answers and score are easier to spot, with clearer turn instructions and timeline labels.",
+      he:"קל יותר לזהות מה בחרתם וכמה קיבלתם, למי התור ואיך לסדר אירועים במכונת הזמן." }
+  ] },
+
   { v:"0.23.0", date:"2026-12-18", lines:[
     { kind:"rules",
       en:"In spoken Who Am I?, choose a familiar identity for the next guesser from ten names, and replace it without penalty during the first five seconds.",

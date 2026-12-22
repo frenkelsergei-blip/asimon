@@ -69,6 +69,45 @@ function compareGolfGuesses() {
   }
 }
 
+function checkJudgeHandoff() {
+  for (const mode of ["who", "auction"]) {
+    const room = engine.makeRoom("ROLE", 0, mode);
+    for (const name of ["דנה", "גל", "בן", "יעל"]) engine.addPlayer(room, { name }, null, 0);
+    const players = room.players;
+    const act = (player, type, extra = {}, now = 0) =>
+      engine.action(room, player, { type, round: 1, turn: 1, ...extra }, null, now);
+    const find = id => players.find(p => p.id === id);
+    act(players[0], "start");
+    if (mode === "who") {
+      const [actor, judge, backup] = players;
+      engine.refreshPlayer(room, backup, 25_000);
+      assert.equal(engine.view(room, actor, 25_000).turn.chooser, backup.id);
+      assert.equal(engine.view(room, judge, 25_000).options, undefined);
+      act(backup, "who-choose", { identity: engine.view(room, backup, 25_000).options[0] }, 25_000);
+      engine.refreshPlayer(room, judge, 26_000);
+      assert.throws(() => act(judge, "who-solved", {}, 26_000), /wrong_phase/);
+      act(backup, "who-solved", {}, 26_000);
+      assert.throws(() => act(actor, "who-continue", {}, 26_000), /wrong_phase/);
+      act(backup, "who-continue", {}, 26_000);
+    } else {
+      const speaker = find(room.auction.actor);
+      act(speaker, "auction-bid", { amount: 2 });
+      const challenger = find(room.auction.actor);
+      act(challenger, "auction-challenge");
+      const judge = find(engine.view(room, speaker, 0).referee);
+      const backup = players.find(p => ![speaker, challenger, judge].includes(p));
+      engine.advance(room, null, 20_000);
+      assert.equal(room.phase, "auction-speaking");
+      engine.refreshPlayer(room, backup, 25_000);
+      engine.advance(room, null, 40_000);
+      assert.equal(engine.view(room, backup, 40_000).canJudge, true);
+      assert.throws(() => act(judge, "auction-judge", { success: true }, 40_000), /wrong_phase/);
+      act(backup, "auction-judge", { success: false }, 40_000);
+      assert.equal(challenger.score, 1);
+    }
+  }
+}
+
 function checkWhoSmallRooms() {
   for (const count of [2, 3, 4]) {
     const room = engine.makeRoom("WHOO", 0, "who");
@@ -93,6 +132,12 @@ function checkWhoSmallRooms() {
       assert.equal(room.phase, "who-active");
       assert.equal(engine.view(room, actor, now).turn.id, actor.id);
       assert.equal(room.deadline, now + 60_000);
+      if (count > 2) {
+        const observer = players[(i + 2) % count];
+        assert.equal(engine.view(room, observer, now).canPass, undefined);
+        assert.throws(() => act(observer, "who-pass"), /wrong_phase/);
+        assert.throws(() => act(observer, "who-solved"), /wrong_phase/);
+      }
       if (i === count - 1) act(actor, "who-hint");
       if (count === 4 && i === 0) {
         assert.equal(engine.advance(room, null, now + 59_999), false);
@@ -194,6 +239,7 @@ function checkHintRotation() {
 
 async function main() {
   checkExpandedContent();
+  checkJudgeHandoff();
   compareGolfGuesses();
   checkWhoSmallRooms();
   checkWhoLateConfirmation();

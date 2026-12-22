@@ -1163,3 +1163,66 @@ button.timeline-card[aria-pressed="true"] { background-color: var(--yellow); }
 
 #who-pass[hidden], #grid-player-limit[hidden] { display: none; }
 #who-pass { min-height: 44px; background: #ffdf85; }
+
+/* Keep a signed score together even in the middle of Hebrew text. */
+.score-delta {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#game-intro, .lobby-intro { text-align: center; text-wrap: balance; line-height: 1.25; }
+.game-help { display: block; margin: 0 auto 5px; padding: 5px 12px; text-decoration: underline; }
+.invite-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.invite-actions .button { font-size: 1rem; padding: 8px 4px; min-height: 46px; }
+.lobby-guide, .other-picks { background: var(--paper); border: 2px solid var(--ink); border-radius: 12px; }
+.lobby-guide summary, .other-picks summary { padding: 10px; cursor: pointer; font-weight: 900; }
+.lobby-guide .rule-list, .other-picks p { margin: 0 12px 12px; overflow-wrap: anywhere; }
+.lobby-screen .person:has(small) { background: #fff2b6; }
+.lobby-screen .person small { font-weight: 900; }
+.duel-answers button[data-answer="missed"] { background: #ffedaf; }
+.duel-answers button[data-viewing="true"] { background: #edf4ea; border: 1px solid #96ab9a; box-shadow: none; }
+#confidence-skip[hidden] { display: none; }
+.locked-stack .locked { background-color: #ffe083; width: min(80%, 275px); }
+.topic[aria-pressed="true"], .range-card[aria-pressed="true"] { background-color: #ffe083; color: var(--ink); }
+.auction-screen .pane { gap: clamp(17px, 2.6dvh, 26px); }
+.auction-offer { gap: 16px; }
+.auction-offer p { font: 800 1.12rem/1.3 var(--heading); text-align: center; }
+.auction-bids { gap: 14px 10px; grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); }
+.auction-screen .duel-track { margin-top: 7px; padding-top: 18px; border-top: 2px dashed #70421c70; gap: 12px; }
+.auction-screen .game-callout { padding: 13px 14px; }
+.timeline-sequence { gap: 12px; }
+.timeline-endpoint {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: #163866; color: white; padding: 7px 12px;
+  font: 800 1.04rem/1.3 var(--heading); border-radius: 13px;
+}
+.timeline-endpoint b {
+  display: grid; place-items: center; width: 27px; height: 27px;
+  border-radius: 50%; color: var(--ink); background: var(--yellow);
+}
+.timeline-next { position: sticky; bottom: 0; z-index: 2; padding: 10px 0 max(12px, env(safe-area-inset-bottom)); background: #cce6ff; }
+.timeline-next .button { width: 100%; }
+.timeline-wait { text-align: center; font-weight: 900; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes choice-pop {
+    0% { scale: .94; }
+    55% { scale: 1.045; rotate: -1deg; }
+    100% { scale: 1; rotate: 0deg; }
+  }
+  @keyframes card-turn {
+    from { transform: perspective(650px) rotateY(55deg) translateY(5px); opacity: .5; }
+    to { transform: perspective(650px) rotateY(0); opacity: 1; }
+  }
+  .phone :is([data-topic], [data-tier], [data-confidence-pick], .timeline-card)[aria-pressed="true"]:enabled,
+  .animated :is(.auction-leading, .duel-board [data-active="true"], .who-hint, .duel-clues li:last-child),
+  .animated .duel-answers button:is([data-answer="right"], [data-answer="wrong"]) {
+    animation: choice-pop .3s ease-out;
+  }
+  .animated .who-turn .who-card { animation: card-turn .34s ease-out both; }
+  .phone :is(.auction-bids, .who-options, .duel-answers, .duel-board) button:enabled:active {
+    scale: .93; transition: scale .09s ease-out;
+  }
+}

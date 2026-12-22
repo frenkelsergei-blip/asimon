@@ -19,6 +19,8 @@ function deal(room, shuffle) {
 
 function chooser(room) {
   const { order, index } = room.who;
+  const substitute = room.players.find(p => p.id === room.who.substitute);
+  if (substitute) return substitute;
   return order.slice(index + 1).concat(order.slice(0, index))
     .find(seat => room.players.some(player => player.id === seat.id));
 }
@@ -29,6 +31,7 @@ function prepareTurn(room, shuffle) {
     const excluded = new Set([...play.deck, ...Object.values(play.cards), ...(play.discarded || [])]);
     play.deck.push(...shuffle(identities.filter(identity => !excluded.has(identity))));
   }
+  play.substitute = null;
   play.options = shuffle(play.deck).slice(0, 10);
   play.attempt = 0;
   room.phase = "who-choose";
@@ -128,11 +131,11 @@ function view(room, player, now) {
   const seat = current(room);
   const result = { turn: { ...seat, number: index + 1, total: order.length } };
   result.turn.attempt = room.who.attempt ?? 0;
+  result.turn.chooser = chooser(room)?.id;
   if (room.phase === "who-choose") {
-    result.turn.chooser = chooser(room)?.id;
     if (player?.id === result.turn.chooser) result.options = room.who.options;
   }
-  if (canPass(room, now) && player && player.id !== seat.id) result.canPass = true;
+  if (canPass(room, now) && player && player.id === result.turn.chooser) result.canPass = true;
   if (room.phase === "who-turn-result") {
     result.turn.elapsed = results.at(-1).elapsed;
     result.turn.hasNext = order.slice(index + 1).some(next => room.players.some(member => member.id === next.id));

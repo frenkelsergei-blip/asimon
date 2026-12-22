@@ -186,7 +186,7 @@ function revealConfidence(room, now) {
     const points = events ? scoreOrder(picks, events) : room.mode === "who" ? player.cluePoints ?? 0
       : picks.reduce((score, index) => score + (answers.includes(index) ? 1 : -1), 0);
     player.score += points;
-    const result = { id: player.id, picks, points };
+    const result = { id: player.id, picks, points, timedOut: player.entry == null };
     return events ? { ...result, name: player.name, face: player.face, total: player.score } : result;
   });
   room.phase = "confidence-reveal";

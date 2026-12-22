@@ -504,4 +504,10 @@ const questions = Object.entries(rows).flatMap(([topic, items]) =>
     widths: widthsFor(answer, unit)
   })));
 
+for (const [topic, puzzles] of Object.entries(require("./between-puzzles"))) {
+  puzzles.forEach(([prompt, answer, unit, note], index) => questions.push({
+    id: `${topic}-puzzle-${index + 1}`, topic, prompt, answer, unit, note, hint: "", widths: widthsFor(answer, unit)
+  }));
+}
+
 module.exports = { questions };

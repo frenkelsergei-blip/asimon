@@ -29,7 +29,7 @@ the correct number and private ranges when the server reveals them.
 
 The existing `asimon` Docker web service on Render serves both modes. It uses a
 single instance because active rooms live in the process. Guests get a temporary
-room seat. All four games in `/games` share the same Google account, nickname,
+room seat. All six games in `/games` share the same Google account, nickname,
 character and progression. The profile applies when finding an opponent,
 opening a room or accepting an invitation. A signed-in player can complete a
 game against guests and earn progress.

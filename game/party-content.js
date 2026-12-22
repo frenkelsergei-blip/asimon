@@ -213,8 +213,9 @@ const auction = {
   ]
 };
 
-Object.assign(timeline, events);
-Object.assign(auction, themes);
+const additions = require("./party-additions");
+Object.assign(timeline, events, additions.timeline);
+Object.assign(auction, themes, additions.auction);
 
 function drawTopics(queue, topics, count, shuffle) {
   const dealt = [];

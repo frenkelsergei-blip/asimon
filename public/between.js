@@ -15,6 +15,14 @@
     timeline: "מסדרים ארבעה אירועים מלמעלה (הכי ישן) למטה (הכי חדש). כל זוג בסדר הנכון שווה נקודה.",
     auction: "מעלים את ההצעה לפי התור. רק השחקן שבתור יכול לאתגר את בעל ההצעה המובילה. פתחו חדר כשכולם יכולים לשמוע זה את זה."
   };
+  const instructions = {
+    between: "מנחשים מספר ובוחרים טווח. טווח צר מזכה ביותר נקודות.",
+    who: "בחדר שואלים בקול במשך דקה. לבד או מול יריב מזהים לפי רמזים ב־24 שניות.",
+    grid: "שניים או נגד המחשב · ענו נכון כדי לתפוס שלוש משבצות ברצף.",
+    confidence: "סמנו תשובות נכונות. כל טעות מורידה נקודה.",
+    timeline: "סדרו ארבעה אירועים מהישן לחדש. כל זוג בסדר הנכון שווה נקודה.",
+    auction: "מציעים כמה תשובות תוכלו לתת ב־20 שניות. משחקים בקול באותו חדר או בשיחה."
+  };
   const gameCovers = [
     { mode: "between", title: "/asimon-between-cover-title.webp", art: "/asimon-between-cover-art.webp" },
     { mode: "who", title: "/asimon-who-cover-title.webp", art: "/asimon-who-cover-art.webp" },
@@ -56,7 +64,7 @@
   const topicIllustrations = { music: "culture", series: "culture", gaming: "inventions" };
   const errors = {
     no_room: "החדר לא נמצא. כדאי לבדוק את הקוד.", no_seat: "המקום בחדר פג.",
-    room_full: "החדר מלא. אפשר לצפות במשחק במסך המשותף.", grid_full: "שלוש בשורה מיועד לשני שחקנים בלבד. אפשר לצרף עד שני שחקנים לחדר.", already_started: "המשחק כבר התחיל.",
+    room_full: "החדר מלא. אפשר לפתוח חדר חדש.", grid_full: "שלוש בשורה מיועד לשני שחקנים בלבד. אפשר לצרף עד שני שחקנים לחדר.", already_started: "המשחק כבר התחיל.",
     name_taken: "הכינוי כבר בשימוש בחדר הזה.", already_joined: "החשבון כבר מחובר לחדר הזה.",
     need_2: "צריך לפחות שני שחקנים כדי להתחיל.", host_only: "רק מי שמארח יכול לבצע את הפעולה הזאת.",
     chooser_only: "בחירת הנושא עוברת לפי התור.", wrong_phase: "הסיבוב כבר התקדם.",
@@ -84,6 +92,7 @@
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   const numberHTML = value => `<bdi dir="ltr">${esc(value)}</bdi>`;
+  const score = value => `<bdi dir="ltr" class="score-delta">${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value)}</bdi>`;
   const matchCount = count => `${count} ${count === 1 ? "משחק" : "משחקים"}`;
   const token = (className = "") => `<img class="token ${className}" src="/between-token.png" alt="" aria-hidden="true">`;
   const photo = (id, size = 60) => faceSvg(id, size);
@@ -145,7 +154,7 @@
     if (landing === "games") return gamesHome();
     if (duelModes.includes(landing) || landing === "auction") return duelHome(landing);
     const intro = landing === "who"
-      ? homeIntro("מי אני?", "/who-title.webp", "/who-home-hero.webp", "דקה לנחש מי אתם.")
+      ? homeIntro("מי אני?", "/who-title.webp", "/who-home-hero.webp", "בחדר יש דקה לנחש בקול. לבד או מול יריב יש 24 שניות לזהות לפי רמזים.")
       : homeIntro("בין לבין", "/between-title.png", "/between-hero.png", "מנחשים מספר. בוחרים טווח.");
     return withHeader(`${intro}${onlineNav()}<nav class="links">
       <button type="button" id="rules" class="text">איך משחקים?</button><a href="/games">כל המשחקים</a></nav>`,
@@ -168,7 +177,8 @@
           aria-current="${mode === selectedGame}"></button>`).join("")}
       </div>
       <div class="games-panel" data-room-only="${selectedGame === "auction"}">
-        <p id="grid-player-limit" class="form-hint" ${selectedGame === "grid" ? "" : "hidden"}>שלוש בשורה · שני שחקנים בלבד או נגד המחשב</p>
+        <p id="game-intro" aria-live="polite">${instructions[selectedGame]}</p>
+        <button type="button" class="text game-help" id="rules">איך משחקים?</button>
         <div class="games-actions">
           ${button("duel-quick", "חיפוש יריב")}
           ${button("duel-solo", "משחק לבד", "light")}
@@ -203,6 +213,7 @@
     const account = session.profile;
     return withHeader(`<form id="seat-form">
       <h1>${create ? "פותחים חדר" : "מצטרפים לחדר"}</h1>
+      ${create || landing !== "games" && query.has("room") ? `<p class="pill">${gameNames[selectedGame || landing]}</p>` : ""}
       ${create ? "" : codeInput()}
       ${account ? `<div class="card seat-account">${photo(account.face, 40)}
         <span>משחקים בתור <strong><bdi>${esc(account.name)}</bdi></strong></span></div>` : `
@@ -228,8 +239,20 @@
   function roster(state, status = false) {
     return `<div class="roster" data-count="${state.players.length}">${state.players.map((player, i) =>
       `<div class="person card" style="--i:${i}">${photo(player.face)}
-        <strong>${esc(player.name)}</strong>${status ? `<span class="status ${player.locked ? "ready" : ""}" role="img" aria-label="${player.locked ? "נעלו" : "חושבים"}"></span>` : ""}
+        <strong>${esc(player.name)}</strong>${state.phase === "lobby" && player.id === state.me ? "<small>אתם</small>" : ""}${status ? `<span class="status ${player.locked ? "ready" : ""}" role="img" aria-label="${player.locked ? "נעלו" : "חושבים"}"></span>` : ""}
       </div>`).join("")}</div>`;
+  }
+
+  function guide(mode) {
+    const steps = {
+      between: ["בכל תור מישהו בוחר נושא וכולם מנחשים מספר ובוחרים טווח.", "פגיעה בטווח צר שווה 3 נקודות, בבינוני 2 וברחב 1. דיוק מזכה בנקודה נוספת.", "אחרי 10 שאלות הניקוד הגבוה מנצח."],
+      who: ["בוחר הדמות בוחר שם ומפעיל בכך את השעון. יש דקה לשאול שאלות כן או לא בקול.", "כולם עונים בקול. רק בוחר הדמות מאשר הצלחה, מחליף דמות בחמש השניות הראשונות ומעביר תור.", "הכי מהירים זוכים בנקודות לפי הדירוג. רמז אישי עולה נקודה מהפרס."],
+      grid: ["בתורכם בחרו משבצת לפי נושא בתוך 15 שניות.", "יש 20 שניות לענות. לחיצה שולחת מיד. תשובה נכונה תופסת את המשבצת, אחרת היא נשארת פנויה.", "שלושה סימנים שלכם בשורה, בטור או באלכסון מנצחים."],
+      confidence: ["לכולם יש 22 שניות לסמן כמה תשובות ולאשר. אפשר גם לדלג.", "כל בחירה נכונה מוסיפה נקודה וכל טעות מורידה נקודה. תשובה שלא סומנה שווה אפס.", "אחרי 7 שאלות הניקוד הגבוה מנצח."],
+      timeline: ["גררו כרטיס או הקישו עליו ואז על היעד. סדרו מהישן למעלה לחדש למטה.", "אשרו בתוך 35 שניות. כל זוג בסדר הנכון שווה נקודה, עד 6 בסיבוב.", "אחרי 5 סיבובים הניקוד הגבוה מנצח."],
+      auction: ["משחקים בקול. בתורכם מעלים את ההצעה או מאתגרים את המוביל. אם הזמן נגמר ויש הצעה, האתגר מתחיל אוטומטית.", "למוביל יש 20 שניות לתת את מספר התשובות שהציע. כל תשובה צריכה להיות נכונה ושונה.", "שחקן מחוץ לאתגר מכריע. בשניים המאתגר מכריע. אם המוביל הצליח הוא מקבל נקודה, אחרת המאתגר מקבל אותה. אחרי 8 סיבובים הניקוד הגבוה מנצח."]
+    };
+    return `<ol class="rule-list">${steps[mode].map(step => `<li>${step}</li>`).join("")}</ol>`;
   }
 
   function lobby(state) {
@@ -239,10 +262,14 @@
     return withHeader(`<div class="lobby-title">${inkRays()}<h1 class="title-tag">החדר של ${esc(host?.name)}</h1>${inkRays()}</div>
       ${joinTicket(state)}<p class="pill">${state.players.length === 1 ? "שחקן אחד בחדר" : `${state.players.length} שחקנים בחדר`}</p>${roster(state)}
       <p class="pill">המשחק בחדר · ${gameNames[state.mode]}</p>
-      ${state.mode === "auction" ? '<p class="form-hint">משחקים בעל פה באותו מקום או בשיחה שבה כולם שומעים זה את זה.</p>' : ""}
-      ${state.mode === "grid" ? '<p class="form-hint">משחק לשני שחקנים בלבד · מקום אחד לכל סימן (× או ○).</p>' : ""}
+      ${state.mode === "grid" ? '<p class="form-hint">שני שחקנים בלבד · מקום אחד לכל סימן (× או ○).</p>' : ""}
       <div class="room-links">
-        ${button("copy-join", "שיתוף קישור למשחק", "light")}
+        <div class="invite-actions">
+          ${navigator.share ? button("share-join", "שיתוף הזמנה") : ""}
+          ${button("copy-join", "העתקת קישור", "light")}
+        </div>
+        <p class="lobby-intro">${state.mode === "who" ? "בוחרים דמות בסוד. למנחש יש דקה לשאול בקול, והשאר עונים כן או לא." : instructions[state.mode]}</p>
+        <details class="lobby-guide"><summary>איך משחקים?</summary>${guide(state.mode)}</details>
         ${duelModes.includes(state.mode) || state.mode === "auction" ? "" : `<details class="tv-menu"><summary>מסך משותף לטלוויזיה</summary><div class="tv-menu-actions">
           <a class="button" href="/between/tv?room=${state.code}" target="_blank" rel="noopener">פתיחת המסך</a>
           ${button("copy-tv", "העתקת קישור", "light")}
@@ -256,8 +283,8 @@
   function whoRules() {
     return withHeader(`<h1>איך משחקים?</h1><ol class="rule-list">
       <li>במשחק לבד או בחיפוש יריב, בוחרים דמות לפי רמזים שנפתחים בהדרגה. ככל שעונים מוקדם יותר, מקבלים יותר נקודות.</li>
-      <li>בחדר עם חברים, השחקן הבא בתור בוחר עבורכם דמות מוכרת מתוך 10 שמות. יש לכם דקה לשאול שאלות כן או לא ולנחש בקול. שאר השחקנים רואים את השם. בחמש השניות הראשונות הם יכולים לבקש להחליף דמות בלי לפגוע בניקוד.</li>
-      <li>כשמישהו מנחש נכון, אחד השחקנים האחרים לוחץ על ״ניחשו נכון״. אם השעון כבר נגמר, מסמנים אם הניחוש היה בזמן. אישור בשלב הזה נרשם כפתרון ב־60 שניות.</li>
+      <li>בחדר עם חברים, השחקן הבא בתור בוחר עבורכם דמות מוכרת מתוך 10 שמות. יש לכם דקה לשאול שאלות כן או לא ולנחש בקול. שאר השחקנים רואים את השם. בחמש השניות הראשונות בוחר הדמות יכול להחליף אותה בלי לפגוע בניקוד.</li>
+      <li>כשמישהו מנחש נכון, בוחר הדמות לוחץ על ״ניחשו נכון״. אם השעון כבר נגמר, מסמנים אם הניחוש היה בזמן. אישור בשלב הזה נרשם כפתרון ב־60 שניות.</li>
       <li>בסוף הסיבוב מדרגים לפי זמן הפתרון. בשניים רק הראשון מקבל ניקוד. בשלושה שני הראשונים, ומארבעה שחקנים שלושת הראשונים.</li>
       <li>המקומות שווים 3, 2 ו־1 נקודות. רמז פרטי בתור שלכם מוריד נקודה מהניקוד שקיבלתם. בשוויון בזמן, מי שניחש בלי רמז קודם, ואז סדר התורות קובע.</li>
     </ol>`, { back: true });
@@ -279,8 +306,8 @@
     if (!results.length) return "";
     return `<section class="who-places"><h2>זמני הסיבוב</h2><ol class="card">${results.map(player =>
       `<li>${photo(player.face, 32)}<span><strong>${player.place ? `${player.place}. ` : ""}${esc(player.name)}${player.id === state.me ? " · אתם" : ""}</strong>
-        ${player.identity ? `<small>הדמות: ${esc(player.identity)}</small>` : ""}<small>${player.elapsed === null ? "לא ניחשו בזמן" : whoTime(player.elapsed)}${player.hinted ? " · רמז (−1 נק׳ מהפרס)" : ""}</small>
-      </span><b class="earned">${numberHTML(`+${player.points ?? 0}`)} נק׳</b></li>`).join("")}</ol></section>`;
+        ${player.identity ? `<small>הדמות: ${esc(player.identity)}</small>` : ""}<small>${player.elapsed === null ? "לא ניחשו בזמן" : whoTime(player.elapsed)}${player.hinted ? ` · רמז (${score(-1)} נק׳ מהפרס)` : ""}</small>
+      </span><b class="earned">${score(player.points ?? 0)} נק׳</b></li>`).join("")}</ol></section>`;
   }
 
   function whoTurnHeader(state) {
@@ -308,16 +335,19 @@
     const { turn } = state;
     const own = turn.id === state.me;
     const result = state.phase === "who-turn-result";
+    const judge = esc(state.players.find(p => p.id === turn.chooser)?.name);
+    const judging = turn.chooser === state.me;
     let title = own ? "התור שלך" : `התור של ${esc(turn.name)}`;
     let guidance = "";
     let controls = "";
     if (result) {
       title = `${esc(turn.name)} · ${whoTurnResult(turn)}`;
       guidance = turn.elapsed === null ? "הדמות הנכונה מופיעה בקלף. 0 נקודות." : "הדמות נוחשה נכון. הניקוד ייקבע לפי דירוג הזמנים בסוף הסיבוב.";
-      controls = button("who-continue", turn.hasNext ? "לתור הבא" : "לתוצאות הסיבוב");
+      controls = judging ? button("who-continue", turn.hasNext ? "לתור הבא" : "לתוצאות הסיבוב")
+        : `<p class="form-hint">מחכים ל${judge} להמשך</p>`;
     } else if (state.phase === "who-verify") {
       title = "הזמן נגמר";
-      if (own) guidance = "מחכים ששאר השחקנים יאשרו אם ניחשת בזמן.";
+      if (!judging) guidance = `מחכים ל${judge} לאישור הניחוש של ${esc(turn.name)}`;
       else {
         guidance = "האם הניחוש היה נכון בזמן?";
         controls = `${button("who-solved", "כן, ניחשו נכון")}${button("who-missed", "לא ניחשו בזמן", "light")}`;
@@ -325,21 +355,21 @@
     } else if (state.phase === "who-choose") {
       const chooser = state.players.find(player => player.id === turn.chooser);
       const choosing = state.me === turn.chooser;
-      return withHeader(`${whoTurnHeader(state)}<h1 class="title-tag">${choosing ? "בוחרים דמות" : title}</h1>
+      return withHeader(`${whoTurnHeader(state)}<h1 class="title-tag">${choosing ? "בוחרים דמות" : own ? "עוד רגע מתחילים" : title}</h1>
         <p class="who-instruction">${choosing ? `בחרו דמות שלדעתכם ${esc(turn.name)} מכיר/ה. השעון יתחיל מיד לאחר הבחירה.`
-          : `${esc(chooser?.name)} בוחר/ת דמות עבור ${esc(turn.name)}.`}</p>
+          : `${esc(chooser?.name)} בוחר/ת דמות עבור ${esc(turn.name)}. ${own ? "כשהשעון יתחיל, שאלו שאלות כן או לא בקול." : "כשתופיע הדמות, ענו רק כן או לא."}`}</p>
         ${choosing ? `<div class="who-options">${state.options.map((identity, i) => `<button type="button" class="button light" data-who-choice="${i}">${esc(identity)}</button>`).join("")}</div>` : whoCard(turn, own)}`,
         { header: "plain-head", layout: "who-screen who-turn", footer: button("leave", "יציאה מהחדר", "plain") });
     } else if (state.phase === "who-ready") {
       if (own) controls = button("who-start", "מפעילים את השעון · 60 שניות");
       else guidance = "מחכים לתחילת התור";
     } else if (own) {
-      guidance = "שואלים שאלות כן או לא ומנחשים בקול. אם שאר השחקנים לא מכירים את הדמות, הם יכולים להחליף אותה בחמש השניות הראשונות.";
+      guidance = `שאלו שאלות כן או לא ונחשו בקול. האישור בידי ${judge}.`;
       controls = state.hint ? `<div class="who-hint card"><strong>הרמז שלך · נקודה פחות</strong><p>${esc(state.hint)}</p></div>`
         : button("who-hint", "רמז אישי · נקודה פחות", "light");
     } else {
-      guidance = "עונים בקול רק כן או לא.";
-      controls = button("who-solved", "ניחשו נכון");
+      guidance = judging ? "ענו כן או לא בקול. רק אתם מאשרים את הניחוש." : `ענו רק כן או לא בקול. האישור בידי ${judge}.`;
+      if (judging) controls = button("who-solved", "ניחשו נכון");
     }
     return withHeader(`${whoTurnHeader(state)}<h1 class="title-tag">${title}</h1>${state.canPass ? button("who-pass", "לא מכירים? החלפת דמות", "light") : ""}${whoCard(turn, own)}
       ${guidance ? `<p class="who-instruction">${guidance}</p>` : ""}`, {
@@ -371,7 +401,7 @@
         style="--i:${i}" data-topic="${esc(choice.key)}" aria-pressed="${draft.topic === choice.key}">${token("pick-token")}
         <span class="topic-art"><img src="/between-topic-${topicIllustrations[choice.key] || (illustratedTopics.has(choice.key) ? choice.key : "room")}.webp" alt=""></span>
         <span class="topic-label">${esc(choice.name)}</span></button>`).join("")}</div>`
-      : `<h1>בחירת נושא · ${esc(chooser?.name || "המארח")}</h1><div class="waiting-card">
+      : `<h1>מחכים לבחירת נושא של ${esc(chooser?.name || "המארח")}</h1><div class="waiting-card">
         <img class="waiting-paper" src="/between-card-stack.png" alt="">
         <div class="waiting-avatar">${photo(chooser?.face || "fox", 128)}</div><strong>השאלה<br>תופיע כאן</strong></div>`}`,
     { theme: choosing ? "yellow" : "lilac", header: choosing ? "blue" : "plain-head",
@@ -412,14 +442,15 @@
         <input id="guess-number" type="text" pattern="[0-9]*" inputmode="numeric" autocomplete="off" value="${esc(draft.guess)}" style="--guess-length:${draft.guess.length || 2}" placeholder="הקלידו מספר" maxlength="10" aria-describedby="guess-unit">
         <button type="button" class="step" id="plus" aria-label="הוספת אחד לניחוש">+</button>
         <small id="guess-unit">${esc(question.unit)}</small></div>
+        <p class="form-hint">הקלידו מספר ובחרו טווח שיכיל את התשובה. טווח צר שווה יותר.</p>
         <div class="ranges" aria-label="בחירת רוחב הטווח">${tiers.map((tier, i) =>
           `<button type="button" class="card range-card" style="--i:${i}" data-tier="${i}" aria-pressed="${draft.tier === i}">
           ${tierArt(i)}${token("pick-token")}<strong>${tier}</strong><bdi dir="ltr" class="range-value">${rangePreview(attempt, question.widths[i])}</bdi>
           <small>${scoreByTier[i]} נק׳</small></button>`).join("")}</div>
         <div id="selected-scale">${selectedScale(attempt, draft.tier, question.widths)}</div>`;
     } else if (entry) {
-      content = `<div class="locked-stack" role="status"><div class="lock-heading">${inkRays()}<strong>הטווח ננעל</strong>${inkRays()}</div>
-        <div class="card locked tier-${entry.tier}">${tierArt(entry.tier)}<span>${tiers[entry.tier]}</span>
+      content = `<div class="locked-stack" role="status"><div class="lock-heading">${inkRays()}<strong>${canTighten ? "אפשר לצמצם את הטווח" : "הטווח ננעל"}</strong>${inkRays()}</div>
+        <div class="card locked tier-${entry.tier}">${tierArt(entry.tier)}<span>ניחשתם ${numberHTML(entry.number)} · טווח ${tiers[entry.tier]}</span>
           <strong>${numberHTML(prettyRange(range(entry.number, question.widths[entry.tier])))}</strong></div></div>`;
     } else {
       content = '<p class="status-line">הזמן לניחוש הסתיים</p>';
@@ -428,7 +459,7 @@
     if (!editing) content += `${roster(state, true)}<p class="status-line">${canTighten ? "אפשר לצמצם את הטווח בדרגה אחת" : "מחכים לכולם"}</p>`;
     return withHeader(`${roundHeader(state, question.topic)}${liveStandings(state)}<h1 class="question">${esc(question.prompt)}</h1>${content}`, {
       header: "blue", layout: "guess-screen",
-      footer: `${editing ? `<button type="button" id="lock" class="button" ${attempt === null || draft.tier === null ? "disabled" : ""}>נעלתי</button>`
+      footer: `${editing ? `<button type="button" id="lock" class="button" ${attempt === null || draft.tier === null ? "disabled" : ""}>נעילת הניחוש</button>`
         : canTighten ? `${button("tighten", `מצמצמים ל־${numberHTML(prettyRange(range(entry.number, question.widths[entry.tier - 1])))}`)}${button("keep", "נשארים עם הטווח", "light")}` : ""}${leaveOpenPlay(state)}`
     });
   }
@@ -455,7 +486,7 @@
       const player = state.players.find(candidate => candidate.id === row.id);
       if (!player) return [];
       const wins = state.roundWinners?.includes(player.id);
-      const tally = [`+${row.points} על הטווח`, row.exactBonus && "+1 ניחוש מדויק", row.bonus && "+1 בחירת נושא"].filter(Boolean).join(" · ");
+      const tally = [`${score(row.points)} על הטווח`, row.exactBonus && `${score(1)} ניחוש מדויק`, row.bonus && `${score(1)} בחירת נושא`].filter(Boolean).join(" · ");
       const shownRange = `<span class="result-range">${numberHTML(prettyRange(row.range))}</span>`;
       const pick = row.number == null ? '<small class="result-guess">לא ננעל ניחוש</small>' : `<small class="result-guess">ניחוש ${numberHTML(row.number)} · ${tiers[row.tier]}</small>`;
       return [`<div class="${big ? "card " : ""}result ${row.points ? "hit" : "miss"} ${wins ? "leader" : ""} points-${row.points}" style="--i:${i}">
@@ -463,7 +494,7 @@
         <div class="result-copy"><strong>${esc(player.name)}${player.id === state.me ? " · אתם" : ""}</strong>
           ${big ? "" : `<span class="hit-label">${row.exactBonus ? "בול" : row.points ? "פגיעה" : row.range ? "פספוס" : "לא ננעל"}</span>`}
           <div class="result-pick">${shownRange}${pick}</div>
-          <span class="earned">${numberHTML(`+${row.total}`)}</span>
+          <span class="earned">${score(row.total)}</span>
           <small class="bonus-note">${tally}</small>
         </div>
       </div>`];
@@ -471,7 +502,11 @@
   }
 
   function reveal(state) {
-    return withHeader(`${roundHeader(state, null, false)}<h1 class="question">${esc(state.question.prompt)}</h1><p class="status-line">התשובה הנכונה</p>${answerCard(state)}${roundWinner(state)}
+    const mine = state.results.find(row => row.id === state.me);
+    const summary = mine?.range ? `ניחשתם ${numberHTML(mine.number)} · הטווח שלכם ${numberHTML(prettyRange(mine.range))} · ${score(mine.total)} נק׳` : "הזמן הסתיים בלי ניחוש נעול";
+    return withHeader(`${roundHeader(state, null, false)}<h1 class="question">${esc(state.question.prompt)}</h1><p class="status-line">התשובה הנכונה</p>${answerCard(state)}
+      <div class="game-callout" data-tone="${mine?.points ? "good" : "neutral"}">${summary}
+      <p>המשך אוטומטי בעוד <b data-clock></b> שניות</p></div>${roundWinner(state)}
       ${state.note ? `<p class="fact">${esc(state.note)}</p>` : ""}${resultRows(state)}
       <details class="scoring-help"><summary>איך נקבע המנצח?</summary>
         <p>טווח שכולל את התשובה שווה 3 נק׳ בצר, 2 בבינוני ו־1 ברחב. ניחוש בול מוסיף נקודה.</p>
@@ -688,22 +723,21 @@
     const own = state.actor === state.me;
     const reveal = state.phase === "grid-reveal";
     const question = state.question;
-    const label = reveal ? `${own ? "אתם" : esc(actor?.name)} · ${state.results.correct ? "תשובה נכונה, המשבצת נתפסה (+1 נק׳)"
+    const label = reveal ? `${own ? "אתם" : esc(actor?.name)} · ${state.results.correct ? `תשובה נכונה, המשבצת נתפסה (${score(1)} נק׳)`
       : state.results.pick === null ? "הזמן נגמר (0 נק׳)" : "תשובה שגויה, המשבצת פנויה (0 נק׳)"}`
-      : own ? state.phase === "grid-pick" ? "התור שלכם · בחרו משבצת" : "התור שלכם · בחרו תשובה"
-        : `התור של ${esc(actor?.name)}`;
+      : own ? state.phase === "grid-pick" ? "התור שלכם · בחרו משבצת" : "התור שלכם · לחיצה שולחת מיד"
+        : `התור של ${esc(actor?.name)} · ${question ? "ממתינים לתשובה" : "ממתינים לבחירת משבצת"}`;
     const choices = question ? `<section class="duel-question card"><p class="duel-category">${esc(state.board[state.cell].topic)}</p>
       <h2 tabindex="-1" data-game-focus>${esc(question.prompt)}</h2><div class="duel-answers">${question.options.map((option, index) => `<button type="button" class="button light"
         data-grid-answer="${index}" data-answer="${!reveal ? "" : question.answers.includes(index) ? "right" : state.results.pick === index ? "wrong" : ""}"
-        aria-label="${esc(option)}${reveal && question.answers.includes(index) ? " · תשובה נכונה"
-          : reveal && state.results.pick === index ? " · תשובה שגויה" : ""}"
+        data-viewing="${!own && !reveal}"
         ${!own || reveal ? "disabled" : ""}><span>${esc(option)}${reveal && (question.answers.includes(index) || state.results.pick === index) ? `<small>${[question.answers.includes(index) ? "התשובה הנכונה" : "", state.results.pick === index ? own ? "הבחירה שלכם" : `הבחירה של ${esc(actor?.name)}` : ""].filter(Boolean).join(" · ")}</small>` : ""}</span></button>`).join("")}</div></section>` : "";
     const tone = reveal ? state.results.correct ? "good" : "neutral" : own ? "active" : "neutral";
     return `<p class="duel-status game-callout" data-tone="${tone}" role="status">${label}</p>${choices}${duelBoard(state)}`;
   }
 
   function confidenceLockLabel() {
-    return picks.size ? `אישור הבחירה (${numberHTML(picks.size)})` : "דילוג על השאלה";
+    return picks.size ? `אישור הבחירה (${numberHTML(picks.size)})` : "בחרו תשובות לאישור";
   }
 
   function confidencePlay(state) {
@@ -714,43 +748,43 @@
     const selected = own?.picks || state.entry || [...picks];
     const who = state.mode === "who";
     const waitingFor = state.players.length > 2 ? "שאר השחקנים" : "היריב";
-    const hint = reveal ? who ? "הזהות נחשפה" : "הירוק נכון · האדום שגוי · כל פגיעה +1, כל טעות ‏−1"
+    const hint = reveal ? who ? "הזהות נחשפה" : "התוצאה שלכם בשאלה"
       : locked ? `${who ? "התשובה נעולה" : "התשובות נעולות"} · מחכים ל${waitingFor}`
-        : who ? `זיהוי נכון עם הרמזים הנוכחיים שווה ${numberHTML(state.question.points)} נק׳`
-          : "בחרו את כל התשובות שנראות לכם נכונות";
+        : who ? `לחיצה שולחת מיד · זיהוי עכשיו שווה ${numberHTML(state.question.points)} נק׳`
+          : `סמנו ואשרו · פגיעה ${score(1)} · טעות ${score(-1)} · ללא סימון 0`;
     const clues = who ? `<ol class="duel-clues" aria-label="רמזים">${state.question.clues.map(clue => `<li>${esc(clue)}</li>`).join("")}</ol>` : "";
+    const others = rivals.length ? `<details class="other-picks"><summary>מה בחרו האחרים?</summary>
+      ${rivals.map(row => `<p><strong>${esc(state.players.find(p => p.id === row.id)?.name || "שחקן שיצא")}</strong> · ${row.picks.length
+        ? row.picks.map(index => esc(state.question.options[index])).join(" · ") : roundDetail(state, row)}</p>`).join("")}</details>` : "";
     const choices = state.question.options.map((option, index) => {
       const chosen = selected.includes(index);
-      const rivalPicks = rivals.filter(row => row.picks.includes(index));
-      const rivalChose = rivalPicks.length > 0;
-      const result = !reveal ? "" : state.question.answers.includes(index) ? "right" : chosen || rivalChose ? "wrong" : "";
-      const resultLabel = result === "right" ? " · תשובה נכונה" : result === "wrong" ? " · תשובה שגויה" : "";
-      const names = rivalPicks.map(row => state.players.find(player => player.id === row.id)?.name).filter(Boolean);
-      const right = result === "right";
-      const own = chosen ? who ? "הבחירה שלכם" : right ? "הבחירה שלכם · +1" : "הבחירה שלכם · ‏−1"
-        : right && !who ? "לא בחרתם · 0" : "";
-      const selections = [own, names.length ? `הבחירה של ${names.join(", ")}` : ""].filter(Boolean).join(" · ");
+      const right = reveal && state.question.answers.includes(index);
+      const result = !reveal ? "" : right ? chosen || who ? "right" : "missed" : chosen ? "wrong" : "";
+      const label = !reveal ? "" : chosen
+        ? (right ? "בחרתם נכון" : "בחרתם תשובה שגויה") + (who ? "" : ` · ${score(right ? 1 : -1)}`)
+        : right ? who ? "התשובה הנכונה" : "נכונה · לא סימנתם · 0" : "";
       return `<button type="button" class="button light" data-confidence-pick="${index}" aria-pressed="${chosen}"
-        data-answer="${result}" data-multiple="${!who && !reveal}" aria-label="${esc(option + resultLabel + (reveal && selections ? ` · בחירה של ${selections}` : ""))}"
+        data-answer="${result}" data-multiple="${!who && !reveal}"
         ${reveal || locked ? "disabled" : ""}>
-        <span>${esc(option)}${reveal && (selections || result) ? `<small>${[result === "right" ? "תשובה נכונה" : result === "wrong" ? "תשובה שגויה" : "", esc(selections)].filter(Boolean).join(" · ")}</small>` : ""}</span></button>`;
+        <span>${esc(option)}${label ? `<small>${label}</small>` : ""}</span></button>`;
     }).join("");
     const answerSummary = reveal && own ? `<div class="game-callout" data-tone="${own.points > 0 ? "good" : "neutral"}">
-        <strong>הניקוד שלכם · ${numberHTML(own.points > 0 ? `+${own.points}` : own.points)} נק׳</strong>
+        <strong>הניקוד שלכם · ${score(own.points)} נק׳</strong>
         <p>${roundDetail(state, own)}</p>
-        <p>בחרתם: ${own.picks.length ? esc(own.picks.map(index => state.question.options[index]).join(" · ")) : "לא בחרתם תשובה"}</p>
-        <p>התשובה הנכונה: ${esc(state.question.answers.map(index => state.question.options[index]).join(" · "))}</p>
+        ${own.picks.length ? `<p>בחרתם · ${esc(own.picks.map(index => state.question.options[index]).join(" · "))}</p>` : ""}
+        <p>${who ? "הדמות הנכונה" : "התשובות הנכונות"} · ${esc(state.question.answers.map(index => state.question.options[index]).join(" · "))}</p>
       </div>` : "";
-    const compact = !reveal && !who && state.question.options.length >= 5 && state.question.options.every(option => option.length <= 20);
+    const compact = !who && state.question.options.length >= 5 && state.question.options.every(option => option.length <= 20);
     return `<section class="duel-question card"><h2 tabindex="-1" data-game-focus>${esc(state.question.prompt)}</h2>
       <p class="duel-status" role="status">${hint}</p>${answerSummary}${clues}<div class="duel-answers" data-compact="${compact}">${choices}</div></section>
-      ${!who && !locked && !reveal ? button("confidence-lock", confidenceLockLabel()) : ""}
-      ${reveal ? triviaRoundScores(state, "בשאלה") : ""}
+      ${!who && !locked && !reveal ? button("confidence-lock", confidenceLockLabel()) + button("confidence-skip", "דילוג על השאלה", "plain") : ""}
+      ${reveal ? others + triviaRoundScores(state, "בשאלה") : ""}
       ${reveal && state.format === "solo" ? button("duel-next", state.round === state.roundCount ? "לתוצאות המשחק" : "לשאלה הבאה") : ""}`;
   }
 
   // Says in words why a row got its points, so the number is never a mystery.
   function roundDetail(state, row) {
+    if (row.timedOut) return "הזמן נגמר לפני האישור";
     if (state.mode === "timeline") {
       const n = state.question.events.length;
       return row.picks.length ? `${numberHTML(row.points)} מתוך ${numberHTML(n * (n - 1) / 2)} זוגות בסדר נכון` : "לא סידרו";
@@ -758,8 +792,8 @@
     if (state.mode === "who") return row.points > 0 ? `זיהוי נכון עם ${numberHTML(4 - row.points)} רמזים` : row.picks.length ? "טעות" : "לא ענו";
     if (!row.picks.length) return "דילגו";
     const hits = row.picks.filter(index => state.question.answers.includes(index)).length;
-    const parts = [hits && `${numberHTML(hits)} נכונות (+${numberHTML(hits)})`,
-      row.picks.length > hits && `${numberHTML(row.picks.length - hits)} שגויות (‏−${numberHTML(row.picks.length - hits)})`];
+    const parts = [hits && `${numberHTML(hits)} ${hits === 1 ? "נכונה" : "נכונות"} (${score(hits)})`,
+      row.picks.length > hits && `${numberHTML(row.picks.length - hits)} ${row.picks.length - hits === 1 ? "שגויה" : "שגויות"} (${score(hits - row.picks.length)})`];
     return parts.filter(Boolean).join(" · ");
   }
 
@@ -775,7 +809,7 @@
       <tbody>${rows.map(player => `<tr data-round-winner="${state.roundWinners?.includes(player.id) ?? false}">
         <th scope="row"><span class="trivia-score-player">${photo(player.face, 28)}<span>${esc(player.name)}${player.id === state.me ? " · אתם" : ""}</span></span>
           <small class="trivia-why">${roundDetail(state, player)}</small></th>
-        <td>${numberHTML(player.points > 0 ? `+${player.points}` : player.points)} נק׳</td>
+        <td>${score(player.points)} נק׳</td>
         <td>${numberHTML(player.total)} נק׳</td>
       </tr>`).join("")}</tbody></table>`;
   }
@@ -828,9 +862,9 @@
       </li>`;
     }).join("");
     const round = `סיבוב ${numberHTML(state.round)} מתוך ${numberHTML(state.roundCount)}`;
-    const status = revealed ? "כל זוג אירועים בסדר הנכון שווה נקודה (עד 6). למטה מופיע גם הסדר שבחרתם." : locked ? "הסדר שלכם נקבע. מחכים לשאר המשתתפים." : "גררו את הכרטיסים. האירוע הכי ישן בראש הרשימה והכי חדש בתחתית.";
+    const status = revealed ? "הניקוד נקבע לפי זוגות בסדר הנכון, גם אם המיקום המדויק שונה." : locked ? "הסדר ננעל. מחכים לשאר המשתתפים." : "גררו כרטיס או הקישו עליו ואז על היעד. כל זוג בסדר הנכון שווה נקודה. אשרו לפני תום הזמן.";
     const next = state.canContinue ? button("duel-next", state.round === state.roundCount ? "לתוצאות המשחק" : "לסיבוב הבא")
-      : '<p class="timeline-wait">ממתינים למארח שיעביר את המשחק הלאה</p>';
+      : `<p class="timeline-wait">מחכים ל${esc(state.players.find(p => p.id === state.host)?.name)} להמשך</p>`;
     const winners = revealed ? state.results.filter(row => state.roundWinners.includes(row.id))
       .map(row => row.name || state.players.find(player => player.id === row.id)?.name || "שחקן שיצא") : [];
     const outcome = state.format === "solo" ? "" : winners.length === 1 ? `ניצחון בסיבוב · ${esc(winners[0])}`
@@ -839,16 +873,16 @@
       <div class="timeline-heading"><h1>${revealed ? "הסדר הנכון" : "מה קרה קודם?"}</h1>
         ${status ? `<p role="status">${status}</p>` : ""}</div>
       ${revealed && outcome ? `<p class="timeline-outcome" role="status">${outcome}</p>` : ""}
-      ${revealed && own ? `<p class="timeline-outcome">הניקוד שלכם · ${numberHTML(own.points)} מתוך 6 נק׳</p>` : ""}
+      ${revealed && own ? `<p class="timeline-outcome">${own.timedOut ? "הזמן נגמר לפני האישור · 0 נק׳" : `${numberHTML(own.points)} מתוך 6 זוגות בסדר הנכון`}</p>` : ""}
       <div class="timeline-sequence">
         ${editing ? `<span id="timeline-keys" class="timeline-visually-hidden">אפשר לבחור כרטיס וללחוץ על הכרטיס במיקום הרצוי, או להזיז עם מקשי החצים למעלה ולמטה.</span>
           <span class="timeline-visually-hidden" id="timeline-announcement" role="status"></span>` : ""}
-        <span class="timeline-endpoint">↑ למעלה · האירוע הכי מוקדם</span>
+        <span class="timeline-endpoint"><b>1</b> למעלה · מה קרה ראשון?</span>
         <ol class="timeline-events" role="list">${labels}</ol>
-        <span class="timeline-endpoint">↓ למטה · האירוע הכי מאוחר</span>
+        <span class="timeline-endpoint"><b>4</b> למטה · מה קרה אחרון?</span>
       </div>
       ${editing ? button("timeline-lock", "אישור הסדר") : ""}
-      ${revealed ? `<section class="card timeline-comparison"><h2>הסדר שבחרתם</h2>${own?.picks.length ? `<ol>${own.picks.map((index, i) => `<li>${esc(events[index].title)} · ${numberHTML(events[index].year)} <small>${order[i] === index ? "✓ מקום נכון" : `מקום נכון: ${numberHTML(order.indexOf(index) + 1)}`}</small></li>`).join("")}</ol>` : "<p>לא הוגש סדר בזמן</p>"}${wrongPairs.length ? `<h3>זוגות שהפכתם</h3><ul>${wrongPairs.map(([earlier, later]) => `<li>${esc(earlier.title)} היה לפני ${esc(later.title)}</li>`).join("")}</ul>` : ""}</section>${triviaRoundScores(state, "בסיבוב")}${next}` : ""}`, settings);
+      ${revealed ? `<section class="card timeline-comparison"><h2>הסדר שבחרתם</h2>${own?.picks.length ? `<ol>${own.picks.map((index, i) => `<li>${esc(events[index].title)} · ${numberHTML(events[index].year)} <small>${order[i] === index ? "✓ מקום נכון" : `מקום נכון: ${numberHTML(order.indexOf(index) + 1)}`}</small></li>`).join("")}</ol>` : "<p>לא הוגש סדר בזמן</p>"}${wrongPairs.length ? `<h3>זוגות שהפכתם</h3><ul>${wrongPairs.map(([earlier, later]) => `<li>${numberHTML(earlier.year)} · ${esc(earlier.title)}<br>לפני ${numberHTML(later.year)} · ${esc(later.title)}</li>`).join("")}</ul>` : ""}</section>${triviaRoundScores(state, "בסיבוב")}<div class="timeline-next">${next}</div>` : ""}`, settings);
   }
 
   function auctionRoom(state) {
@@ -876,9 +910,11 @@
     let detail = "";
     let controls = "";
     if (bidding) {
-      status = turn ? "התור שלכם להציע או לאתגר" : `התור של ${name(state.actor)}`;
-      detail = turn ? (state.bid ? "רק אתם יכולים עכשיו להעלות את ההצעה או לאתגר את בעל ההצעה המובילה." : "בחרו כמה תשובות אתם יכולים לתת.")
-        : `רק ${name(state.actor)} יכול/ה להעלות הצעה או לאתגר כרגע.`;
+      const full = state.bid?.amount === state.theme.limit;
+      status = turn ? !state.bid ? "התור שלכם לפתוח את המכרז" : full ? "הגענו להצעה המרבית" : "התור שלכם להעלות או לאתגר"
+        : `התור של ${name(state.actor)}`;
+      detail = !state.bid ? "יש 20 שניות לענות בקול. בלי הצעה עוברים לנושא הבא."
+        : `${full ? "נשאר רק לאתגר. " : ""}בתום הזמן יתחיל אתגר אוטומטי מול ${name(state.bid.player)}.`;
       const min = (state.bid?.amount ?? 1) + 1;
       const amounts = Array.from({ length: Math.max(0, state.theme.limit - min + 1) }, (_, i) => min + i);
       if (turn && amounts.length) {
@@ -891,22 +927,26 @@
       if (turn && state.bid) controls += button("auction-challenge", `אתגרו את ${name(state.bid.player)}`);
       if (host && !state.bid) controls += button("auction-skip", "דילוג על הנושא", "plain");
     } else if (state.phase === "auction-ready") {
-      status = speaking ? "התור שלכם לענות בקול" : `${name(state.speaker)} בתור לענות`;
-      detail = `${name(state.challenger)} אתגר/ה את ${name(state.speaker)}. יש 20 שניות מרגע הפעלת הטיימר.`;
-      if (speaking || host) controls = button("auction-speak", "הפעלת הטיימר");
+      status = speaking ? "התכוננו לענות בקול" : `${name(state.speaker)} בהכנות למענה`;
+      detail = `${state.automatic ? "הזמן נגמר · אתגר אוטומטי" : "אתגר"} מול ${name(state.challenger)}. בתום ההכנה יתחילו 20 שניות למענה. השיפוט בידי ${name(state.referee)}.`;
+      if (speaking) controls = button("auction-speak", "להתחיל עכשיו · 20 שניות");
     } else if (state.phase === "auction-speaking") {
       status = speaking ? "עכשיו עונים בקול" : `${name(state.speaker)} עונה בקול`;
-      detail = "כל תשובה צריכה להיות נכונה ושונה מהקודמות.";
-      if (speaking || host) controls = button("auction-finished", speaking ? "סיימתי לענות" : "סיום המענה", "light");
+      detail = `כל תשובה צריכה להיות נכונה ושונה. השיפוט בידי ${name(state.referee)}.`;
+      if (speaking) controls = button("auction-finished", "סיימתי לענות", "light");
     } else if (state.phase === "auction-judge") {
-      status = state.canJudge ? "האם כל התשובות ניתנו בזמן?" : "ממתינים לאישור מהמשתתפים";
-      if (state.canJudge) {
+      status = state.canJudge ? "האם כל התשובות ניתנו בזמן?" : `ממתינים להכרעה של ${name(state.referee)}`;
+      if (state.canSkipStalled) {
+        detail = "אין חיבור לשופט. אפשר להמתין או לדלג בלי ניקוד.";
+        controls = button("auction-skip", "דילוג ללא ניקוד", "light");
+      } else if (state.canJudge) {
         detail = `צריך לשמוע ${numberHTML(state.bid.amount)} תשובות נכונות ושונות.`;
         controls = `<div class="auction-verdict">${button("auction-success", "כן, הצליחו")}${button("auction-fail", "לא הצליחו", "light")}</div>`;
       }
     } else {
-      status = state.result.winner ? `+1 נק׳ · ${name(state.result.winner)}${state.result.winner === state.me ? " (אתם)" : ""}` : "הסיבוב הסתיים בלי נקודות";
-      detail = state.result.success === null ? "הנושא דולג." : `${name(state.challenger)} אתגר/ה את ${name(state.speaker)} לתת ${numberHTML(state.bid.amount)} תשובות. ${state.result.success ? "היעד הושג. נקודה למי שענה." : "היעד לא הושג. נקודה למי שאתגר."}`;
+      status = state.result.winner ? `${score(1)} נק׳ · ${name(state.result.winner)}${state.result.winner === state.me ? " (אתם)" : ""}` : "הסיבוב הסתיים בלי נקודות";
+      detail = state.result.success === null ? "הנושא דולג." : `${state.automatic ? "אתגר אוטומטי" : "אתגר"} של ${name(state.challenger)} · היעד של ${name(state.speaker)} היה ${numberHTML(state.bid.amount)} תשובות. ${state.result.success ? "היעד הושג. נקודה למי שענה." : "היעד לא הושג. נקודה למי שאתגר."}`;
+      if (state.result.judgedBy) detail += ` ההכרעה של ${esc(state.result.judgedBy)}.`;
       controls = host ? button("auction-next", state.round === state.roundCount ? "לתוצאות המשחק" : "לסיבוב הבא")
         : '<p class="auction-wait">ממתינים שהמארח ימשיך</p>';
     }
@@ -914,7 +954,7 @@
       <div><strong>${bidding ? "ההצעה המובילה" : "היעד למענה"}</strong><span>${name(state.bid.player)}</span></div>
       <b>${numberHTML(state.bid.amount)} <span>תשובות</span></b></div>` : "";
     const active = bidding ? state.actor : ["auction-ready", "auction-speaking"].includes(state.phase) ? state.speaker : null;
-    const tone = result && state.result.winner ? "good" : state.me === active ? "active" : "neutral";
+    const tone = result && state.result.winner === state.me ? "good" : state.me === active ? "active" : "neutral";
     return withHeader(`<div class="auction-meta"><span>מכרז ידע · ${round}</span>${clock}</div>
       <section class="duel-question card auction-theme"><p class="duel-category">${esc(state.theme.topic)}</p><h1>${esc(state.theme.prompt)}</h1>
         ${bid}</section>
@@ -971,9 +1011,14 @@
     const openMenus = Array.from(app.querySelectorAll("details[open]"), menu => menu.className);
     const standingsOpen = !resetScroll && document.getElementById("game-standings-toggle")?.getAttribute("aria-expanded") === "true";
     let markup;
+    if (!tv) document.title = `אסימון · ${gameNames[screen === "room" && model ? model.mode : landing] || "כל המשחקים"}`;
     if (tv) markup = stage(model);
     else if (screen === "home") markup = home();
-    else if (screen === "rules") markup = landing === "who" ? whoRules() : rules();
+    else if (screen === "rules") {
+      const mode = selectedGame || landing;
+      markup = mode === "who" ? whoRules() : mode === "between" ? rules() :
+        withHeader(`<h1>${gameNames[mode]}</h1>${guide(mode)}`, { back: true });
+    }
     else if (screen === "create" || screen === "join") markup = joinForm();
     else if (screen === "profile") markup = profile();
     else if (screen === "edit") markup = editProfile();
@@ -993,6 +1038,11 @@
     else markup = podium(model);
     app.classList.toggle("animated", replay);
     app.innerHTML = markup;
+    const lock = document.getElementById("confidence-lock");
+    if (lock) {
+      lock.disabled = !picks.size;
+      document.getElementById("confidence-skip").hidden = !!picks.size;
+    }
     const games = app.querySelector(".games-list");
     if (games) {
       centerGame(games, selectedGame);
@@ -1043,7 +1093,10 @@
       clock.textContent = model.mode === "who" ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : left;
       clock.classList.toggle("urgent", left <= 5);
       const pass = document.getElementById("who-pass");
-      if (pass && left <= 55) pass.hidden = true;
+      if (pass) {
+        pass.hidden = left <= 55;
+        pass.textContent = `החלפת דמות · עוד ${Math.max(0, left - 55)} שנ׳`;
+      }
     }
   }
 
@@ -1067,7 +1120,7 @@
     model = state;
     clockOffset = (state.now || Date.now()) - Date.now();
     const rosterKey = state.phase === "lobby" ? state.players.map(player => player.id).join(",") : "";
-    const key = `${state.phase}:${state.round}:${state.turn?.number ?? ""}:${!!state.entry}:${state.entry?.tier ?? ""}:${rosterKey}`;
+    const key = `${state.phase}:${state.bid?.amount ?? ""}:${state.round}:${state.turn?.number ?? ""}:${!!state.entry}:${state.entry?.tier ?? ""}:${rosterKey}`;
     if (before?.round !== state.round || before?.phase === "lobby") {
       picks.clear();
       timelineOrder = [];
@@ -1240,7 +1293,7 @@
     if (mode === selectedGame) return;
     selectedGame = mode;
     app.querySelector(".games-panel").dataset.roomOnly = mode === "auction";
-    document.getElementById("grid-player-limit").hidden = mode !== "grid";
+    document.getElementById("game-intro").textContent = instructions[mode];
     markChoice("game", mode);
     app.querySelectorAll("[data-game-page]").forEach(page => {
       page.setAttribute("aria-current", page.dataset.gamePage === mode);
@@ -1282,6 +1335,16 @@
     document.getElementById("lock").disabled = draft.guess === "" || draft.tier === null || Number(draft.guess) > 1_000_000_000;
     document.getElementById("selected-scale").innerHTML = selectedScale(
       draft.guess === "" ? null : Number(draft.guess), draft.tier, model.question.widths);
+  }
+
+  async function shareInvite() {
+    const name = gameNames[model.mode];
+    const url = joinURL(roomCode, model.mode);
+    try {
+      await navigator.share({ title: `אסימון · ${name}`, text: `בואו לשחק ${name} באסימון! קוד החדר ${roomCode}`, url });
+    } catch (problem) {
+      if (problem.name !== "AbortError") await copy(url);
+    }
   }
 
   async function copy(text) {
@@ -1457,8 +1520,13 @@
       if (picks.has(pick)) picks.delete(pick);
       else picks.add(pick);
       button.setAttribute("aria-pressed", picks.has(pick));
-      document.getElementById("confidence-lock").innerHTML = confidenceLockLabel();
-    } else if (id === "confidence-lock") {
+      const lock = document.getElementById("confidence-lock");
+      lock.innerHTML = confidenceLockLabel();
+      lock.disabled = !picks.size;
+      document.getElementById("confidence-skip").hidden = !!picks.size;
+    } else if (id === "confidence-skip" && !picks.size) {
+      await action("confidence-answer", { picks: [], round: model.round });
+    } else if (id === "confidence-lock" && picks.size) {
       await action("confidence-answer", { picks: [...picks], round: model.round });
     } else if (id === "duel-next") {
       await action(id, { round: model.round });
@@ -1493,6 +1561,8 @@
     } else if (id === "logout") {
       try { await api("/auth/logout", {}); session.profile = null; visit(seat ? "room" : "home"); }
       catch { error = "ההתנתקות לא הצליחה."; render(); }
+    } else if (id === "share-join") {
+      await shareInvite();
     } else if (id === "copy-join" || id === "copy-tv") {
       await copy(id === "copy-join" ? joinURL(roomCode, model.mode) : tvURL(roomCode));
     } else if (id === "plus" || id === "minus") {
@@ -1577,7 +1647,7 @@
 
   if (seat && (!roomCode || roomCode === seat.code)) { roomCode = seat.code; screen = "room"; }
   else if (seat) keepSeat(null);
-  if (!tv && landing !== "between") document.title = `אסימון · ${gameNames[landing] || "כל המשחקים"}`;
+
   if (tv) document.body.classList.add("theatre");
   render({ replay: true });
   api("/session").then(result => {
